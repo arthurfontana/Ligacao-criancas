@@ -121,6 +121,12 @@ export function App() {
 
   const iniciar = useCallback(() => {
     const usado = (editandoCodigo ? rascunho : codigoSalvo).trim();
+    if (!settings.nome.trim()) {
+      // como na referência: sem o nome, o personagem não tem como chamar a criança
+      setErroSetup({ kind: "config", message: "Escreva o nome da criança antes de iniciar a ligação.", retryable: false });
+      document.querySelector<HTMLInputElement>('[data-testid="nome"]')?.focus();
+      return;
+    }
     if (!usado) {
       setEditandoCodigo(true);
       setErroSetup({ kind: "codigo", message: "Digite o código de acesso antes de iniciar a ligação.", retryable: true });
