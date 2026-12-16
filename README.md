@@ -11,6 +11,12 @@ Videochamada de mentirinha, para celular, em que a criança **conversa por voz c
 
 Publicar na Vercel: **[`docs/VERCEL.md`](docs/VERCEL.md)** (passo a passo).
 
+| Área dos pais | Chamada recebida | Papai Noel falando | Painel secreto | Fim da ligação |
+|---|---|---|---|---|
+| ![Área dos pais](docs/capturas/01-area-dos-pais.png) | ![Chamada recebida](docs/capturas/03-chamada-recebida.png) | ![Papai Noel falando](docs/capturas/04-chamada-papai-noel-falando.png) | ![Painel secreto](docs/capturas/05-painel-secreto.png) | ![Fim com resumo](docs/capturas/06-fim-com-resumo.png) |
+
+Mais capturas (diagnóstico, personagem com foto, editor) em [`docs/capturas/`](docs/capturas/). Foram tiradas com o simulador (`LIVE_MOCK=1`), então as falas são de mentirinha.
+
 ## Como funciona
 
 ```
