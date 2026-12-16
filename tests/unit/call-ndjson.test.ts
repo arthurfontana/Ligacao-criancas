@@ -98,11 +98,11 @@ describe("postNdjson / postJson", () => {
 
   it("postJson rejeita com ApiError e o status", async () => {
     const f = async () => new Response(JSON.stringify({ error: "Código de acesso incorreto." }), { status: 401 });
-    const err = await postJson(f, "/api/sessao", {}).catch((e) => e);
+    const err = await postJson<unknown>(f, "/api/sessao", {}).then(() => null as unknown as ApiError).catch((e: ApiError) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(401);
     expect(err.message).toBe("Código de acesso incorreto.");
-    const rede = await postJson(async () => Promise.reject(new TypeError("x")), "/api/sessao", {}).catch((e) => e);
+    const rede = await postJson(async () => Promise.reject(new TypeError("x")), "/api/sessao", {}).then(() => null as unknown as ApiError).catch((e: ApiError) => e);
     expect(rede.status).toBe(0);
   });
 });
