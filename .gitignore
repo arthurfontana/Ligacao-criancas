@@ -12,3 +12,4 @@ npm-debug.log*
 public/vad/
 test-results/
 playwright-report/
+tests/harness/*/capturas/

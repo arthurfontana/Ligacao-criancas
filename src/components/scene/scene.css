@@ -1,0 +1,171 @@
+/* Cena do personagem (Papai Noel e foto). Todas as classes levam o prefixo pn- para não colidir com as telas.
+   Animações de luzes, neve, lareira e respiração são só CSS: o JavaScript não toca nelas por quadro. */
+
+.pn-root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.pn-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #2a120b;
+  contain: strict;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+}
+
+.pn-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.pn-world canvas,
+.pn-world .pn-lay {
+  position: absolute;
+  display: block;
+}
+
+.pn-mv {
+  will-change: transform;
+}
+
+.pn-fire {
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 179, 71, 0.9) 0%, rgba(255, 122, 26, 0.4) 40%, rgba(255, 90, 0, 0) 70%);
+  animation: pn-flick 1.7s ease-in-out infinite alternate;
+}
+@keyframes pn-flick {
+  0% { opacity: 0.75; }
+  30% { opacity: 0.95; }
+  55% { opacity: 0.8; }
+  80% { opacity: 1; }
+  100% { opacity: 0.85; }
+}
+
+.pn-bk {
+  border-radius: 50%;
+  animation: pn-tw 3s ease-in-out infinite alternate;
+}
+@keyframes pn-tw {
+  from { opacity: 0.5; }
+  to { opacity: 1; }
+}
+
+.pn-snow {
+  overflow: hidden;
+}
+.pn-fl {
+  position: absolute;
+  top: -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, rgba(255, 255, 255, 0.7) 45%, rgba(255, 255, 255, 0) 72%);
+  animation: pn-fall linear infinite;
+}
+@keyframes pn-fall {
+  from { transform: translateY(0); }
+  to { transform: translateY(140px); }
+}
+
+.pn-vig {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 42%, transparent 50%, rgba(0, 0, 0, 0.5) 100%);
+}
+
+/* Movimento reduzido: sem luzes piscando, neve nem fogo tremulando (a boca e o piscar continuam, via JavaScript). */
+@media (prefers-reduced-motion: reduce) {
+  .pn-view *,
+  .pn-view *::before,
+  .pn-view *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- personagem de foto ---------- */
+.pn-photo {
+  background: #120a07;
+}
+.pn-photo-frame {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 45%;
+  animation: pn-breathe 6s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.pn-photo-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+  pointer-events: none;
+}
+.pn-loaded .pn-photo-img {
+  opacity: 1;
+}
+.pn-photo-fail {
+  background: radial-gradient(ellipse at 50% 40%, #4a2a1c 0%, #120a07 80%);
+}
+.pn-photo.pn-paused .pn-photo-frame {
+  animation-play-state: paused;
+}
+@keyframes pn-breathe {
+  from { transform: scale(1); }
+  to { transform: scale(1.015); }
+}
+.pn-hello .pn-photo-img {
+  animation: pn-hello 0.9s ease-out;
+}
+@keyframes pn-hello {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+
+/* Brilho suave na borda: a opacidade acompanha o volume (definida pelo JavaScript). */
+.pn-photo-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 70px 6px rgba(255, 224, 150, 0.55), inset 0 0 160px 20px rgba(255, 190, 90, 0.25);
+  will-change: opacity;
+}
+
+/* Ondas discretas perto da base. */
+.pn-photo-wave {
+  position: absolute;
+  left: 50%;
+  bottom: 24%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 56px;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+.pn-photo-wave i {
+  display: block;
+  width: 5px;
+  height: 100%;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.35);
+  transform: scaleY(0.06);
+  will-change: transform;
+}
