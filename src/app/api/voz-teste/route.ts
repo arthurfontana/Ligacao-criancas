@@ -9,8 +9,8 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 /** Frases FIXAS do botão "Testar voz": o navegador nunca escolhe o texto (a rota não vira um TTS aberto). */
-export const FRASE_PAPAI_NOEL = "Ho, ho, ho! Olá, aqui é o Papai Noel, falando lá do Polo Norte!";
-export const FRASE_FOTO = "Oi! Esta é a minha voz. Gostou?";
+const FRASE_PAPAI_NOEL = "Ho, ho, ho! Olá, aqui é o Papai Noel, falando lá do Polo Norte!";
+const FRASE_FOTO = "Oi! Esta é a minha voz. Gostou?";
 
 export async function POST(req: Request) {
   if (configIncompleta()) return bad(MSG.config, 500);

@@ -4,7 +4,7 @@ import { VOZES_PADRAO } from "@/lib/vozes";
 import { santaVoice } from "@/lib/server/env";
 import { MSG, bad, checarCodigo, configIncompleta, readJson } from "@/lib/server/http";
 import { codigoErro } from "@/lib/server/nvidia";
-import { getProvider } from "@/lib/server/provider";
+import { getProvider, nvidiaProvider } from "@/lib/server/provider";
 import { allow, clientIp } from "@/lib/server/ratelimit";
 import { VozesPedidoSchema } from "@/lib/server/schemas";
 
@@ -22,12 +22,15 @@ export async function POST(req: Request) {
   if (erro) return erro;
   if (!allow("voz", clientIp(req))) return bad(MSG.vozLimite, 429);
 
+  // Só a lista real fica guardada um tempo (economiza a cota); simulado e testes sempre perguntam.
+  const provider = getProvider(req);
+  const real = provider === nvidiaProvider;
   let vozes: string[] = [];
-  if (cache && Date.now() - cache.at < CACHE_MS) vozes = cache.vozes;
+  if (real && cache && Date.now() - cache.at < CACHE_MS) vozes = cache.vozes;
   else {
     try {
-      vozes = await getProvider(req).listVoices();
-      if (vozes.length) cache = { at: Date.now(), vozes };
+      vozes = await provider.listVoices();
+      if (real && vozes.length) cache = { at: Date.now(), vozes };
     } catch (e) {
       console.warn("[vozes] lista indisponível, usando a reserva:", codigoErro(e));
     }

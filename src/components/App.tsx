@@ -235,8 +235,7 @@ export function App() {
   // ----- personagens -----
   const [rascunhoPers, setRascunhoPers] = useState<Rascunho>(RASCUNHO_NOVO);
   const abrirNovo = () => {
-    const { voz } = vozEmUso({ ...settings, personagemId: SANTA_ID });
-    setRascunhoPers({ ...RASCUNHO_NOVO, voz: voz === settings.voz ? RASCUNHO_NOVO.voz : voz });
+    setRascunhoPers(RASCUNHO_NOVO);
     setTela("personagem");
   };
   const abrirEditar = (id: string) => {

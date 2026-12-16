@@ -3,6 +3,7 @@
 import type { Scene } from "@/lib/scene/api";
 import { fakeAtivo } from "./dev/fakes";
 import { FakeSceneView } from "./dev/FakeSceneView";
+import { SceneView } from "./scene/SceneView";
 
 export type CenaProps = {
   personagem: "papai-noel" | { fotoUrl: string };
@@ -10,9 +11,7 @@ export type CenaProps = {
   onScene: (s: Scene | null) => void;
 };
 
-/** A cena atrás de todas as telas. Com ?fake=1 usa a cena de mentirinha. */
+/** A cena atrás de todas as telas. Com ?fake=1 usa a cena de mentirinha (sem canvas), para ver as telas por cima. */
 export function CenaFundo(props: CenaProps) {
-  // TEMPORÁRIO: trocar por <SceneView/> real (src/components/scene/SceneView.tsx) quando existir.
-  void fakeAtivo;
-  return <FakeSceneView {...props} />;
+  return fakeAtivo() ? <FakeSceneView {...props} /> : <SceneView {...props} />;
 }

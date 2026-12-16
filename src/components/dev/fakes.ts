@@ -197,12 +197,9 @@ export function createFakeCall(opts: CallOptions): FakeCall {
 
 export function createFakeScene(): Scene & { calls: string[] } {
   const calls: string[] = [];
-  let ativo = false;
-  let mode: SceneMode = "idle";
   return {
     calls,
-    setMode(m) {
-      mode = m;
+    setMode(m: SceneMode) {
       calls.push(`mode:${m}`);
     },
     wave() {
@@ -214,10 +211,8 @@ export function createFakeScene(): Scene & { calls: string[] } {
     setSimulatedTalk(on) {
       calls.push(`sim:${on}`);
     },
-    setActive(on) {
-      ativo = on;
-    },
-    layersReady: () => (ativo || mode ? 13 : 13),
+    setActive() {},
+    layersReady: () => 13,
     layersTotal: () => 13,
     rasterMs: () => 42,
     measureFps: async (ms) => {
