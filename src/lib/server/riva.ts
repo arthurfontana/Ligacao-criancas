@@ -48,7 +48,20 @@ export function rivaMetadata(functionId: string): grpc.Metadata {
   return md;
 }
 
-const client = (ctor: ServiceCtor) => new ctor(TARGET, grpc.credentials.createSsl());
+// Um canal por serviço, reaproveitado entre chamadas (e entre requisições numa instância quente):
+// evita um aperto de mão TLS a cada frase falada. O grpc-js reconecta sozinho se o canal cair.
+type RivaClient = InstanceType<ServiceCtor>;
+const clientes: { asr?: RivaClient; tts?: RivaClient } = {};
+function client(kind: "asr" | "tts"): RivaClient {
+  return (clientes[kind] ??= new (loadRivaServices()[kind])(TARGET, grpc.credentials.createSsl()));
+}
+/** Fecha os canais (só para scripts que precisam terminar o processo). */
+export function closeRivaClients(): void {
+  for (const k of ["asr", "tts"] as const) {
+    clientes[k]?.close();
+    delete clientes[k];
+  }
+}
 const deadline = (ms: number) => Date.now() + ms;
 const unavailable = (e: unknown) =>
   new AIError("IA_INDISPONIVEL", "riva indisponível", e && typeof e === "object" && "code" in e ? String((e as { code: unknown }).code) : undefined);
@@ -65,7 +78,7 @@ type AsrResponse = { results?: { is_final?: boolean; alternatives?: { transcript
 export async function transcribe(pcm16k: Buffer, opts: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<string> {
   const md = rivaMetadata(asrFunctionId());
   if (opts.signal?.aborted) throw abortError();
-  const c = client(loadRivaServices().asr);
+  const c = client("asr");
   return new Promise<string>((resolve, reject) => {
     const parts: string[] = [];
     const call = c.StreamingRecognize(md, { deadline: deadline(opts.timeoutMs ?? ASR_TIMEOUT_MS) });
@@ -74,7 +87,6 @@ export async function transcribe(pcm16k: Buffer, opts: { timeoutMs?: number; sig
       if (fim) return;
       fim = true;
       opts.signal?.removeEventListener("abort", onAbort);
-      c.close();
       fn();
     };
     const onAbort = () => {
@@ -112,13 +124,12 @@ export async function transcribe(pcm16k: Buffer, opts: { timeoutMs?: number; sig
 export async function* synthesize(text: string, voz: string, signal?: AbortSignal): AsyncIterable<Buffer> {
   if (!isVozId(voz)) throw new AIError("IA_INDISPONIVEL", "voz inválida");
   const md = rivaMetadata(ttsFunctionId());
-  let c: InstanceType<ServiceCtor> | undefined;
   let call: grpc.ClientDuplexStream<unknown, unknown> | undefined;
   const onAbort = () => call?.cancel();
   try {
     if (signal?.aborted) throw abortError();
     signal?.addEventListener("abort", onAbort, { once: true });
-    c = client(loadRivaServices().tts);
+    const c = client("tts");
     // No .proto, SynthesizeOnline é bidirecional: manda um único pedido e fecha o envio.
     const stream: grpc.ClientDuplexStream<unknown, unknown> = c.SynthesizeOnline(md, { deadline: deadline(TTS_TIMEOUT_MS) });
     call = stream;
@@ -137,11 +148,10 @@ export async function* synthesize(text: string, voz: string, signal?: AbortSigna
   } finally {
     signal?.removeEventListener("abort", onAbort);
     call?.cancel();
-    c?.close();
   }
 }
 
-type SynthesisConfig = { model_config?: { parameters?: Record<string, string> }[] };
+export type SynthesisConfig = { model_config?: { parameters?: Record<string, string> }[] };
 
 /** Ids "LOCALE.Nome" (e "LOCALE.Nome.Emoção") encontrados nos parâmetros do GetRivaSynthesisConfig. PT-BR primeiro. */
 export function parseVoices(res: SynthesisConfig): string[] {
@@ -161,10 +171,9 @@ export function parseVoices(res: SynthesisConfig): string[] {
 /** Todas as vozes que o Magpie anuncia. */
 export function listVoices(): Promise<string[]> {
   const md = rivaMetadata(ttsFunctionId());
-  const c = client(loadRivaServices().tts);
+  const c = client("tts");
   return new Promise((resolve, reject) => {
     c.GetRivaSynthesisConfig({}, md, { deadline: deadline(TTS_TIMEOUT_MS) }, (err: Error | null, res: SynthesisConfig) => {
-      c.close();
       if (err) return reject(unavailable(err));
       resolve(parseVoices(res ?? {}));
     });

@@ -148,6 +148,7 @@ export async function runTurno(ctx: TurnoCtx, send: Send, signal: AbortSignal): 
   let full = "";
   try {
     for await (const p of provider.reply(messages, signal)) {
+      if (signal.aborted) return;
       full += p;
       if (full.length > MAX_TEXTO) break;
       split(full, false);
