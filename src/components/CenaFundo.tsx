@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { Scene } from "@/lib/scene/api";
 import { fakeAtivo } from "./dev/fakes";
 import { FakeSceneView } from "./dev/FakeSceneView";
@@ -13,5 +14,9 @@ export type CenaProps = {
 
 /** A cena atrás de todas as telas. Com ?fake=1 usa a cena de mentirinha (sem canvas), para ver as telas por cima. */
 export function CenaFundo(props: CenaProps) {
-  return fakeAtivo() ? <FakeSceneView {...props} /> : <SceneView {...props} />;
+  // só decide depois de montar: no servidor não há URL, e escolher antes quebraria a hidratação
+  const [modo, setModo] = useState<"real" | "fake" | null>(null);
+  useEffect(() => setModo(fakeAtivo() ? "fake" : "real"), []);
+  if (!modo) return null;
+  return modo === "fake" ? <FakeSceneView {...props} /> : <SceneView {...props} />;
 }

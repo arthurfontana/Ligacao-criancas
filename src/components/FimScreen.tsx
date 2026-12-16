@@ -17,19 +17,17 @@ type Resumo = { estado: "carregando" } | { estado: "ok"; texto: string } | { est
 
 export function FimScreen({ call, state, duracaoMs, onLigarDeNovo, onAreaDosPais }: Props) {
   const [resumo, setResumo] = useState<Resumo>({ estado: "carregando" });
-  const pedido = useRef(false);
+  const promessa = useRef<Promise<string> | null>(null);
 
   useEffect(() => {
-    // o resumo é pedido uma única vez por ligação, e só se houve conversa
-    if (pedido.current) return;
-    pedido.current = true;
+    // o resumo é pedido uma única vez por ligação (a promessa fica guardada: o StrictMode monta duas vezes), e só se houve conversa
     if (state.transcript.length === 0) {
       setResumo({ estado: "nenhum" });
       return;
     }
     let vivo = true;
-    call
-      .fetchSummary()
+    if (!promessa.current) promessa.current = call.fetchSummary();
+    promessa.current
       .then((t) => vivo && setResumo(t.trim() ? { estado: "ok", texto: t.trim() } : { estado: "nenhum" }))
       .catch((e) => vivo && setResumo({ estado: "erro", texto: e instanceof Error && e.message ? e.message : "Não consegui preparar o resumo agora." }));
     return () => {

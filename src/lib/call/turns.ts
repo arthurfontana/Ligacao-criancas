@@ -3,7 +3,7 @@
 // de áudio que ainda não devolveu o `heard` — esse segue só até a transcrição (para a fala da criança não se
 // perder) e é abortado em seguida; (2) uma tentativa automática depois de falha de rede/provedor.
 import type { Acao, Estagio, LiveEvent } from "@/lib/types";
-import { DROPPED } from "./ndjson";
+import { MSG_CAIU } from "./ndjson";
 
 export type JobBase = {
   kind: Acao;
@@ -100,12 +100,12 @@ export function createTurnRunner<J extends JobBase>(o: RunnerOpts<J>) {
         } else if (!job.silenced) o.onEvent(job, ev);
         if (job.aborted || closed) return { kind: "aborted" };
       }
-    } catch (e) {
+    } catch {
       if (job.aborted || closed) return { kind: "aborted" };
-      return { kind: "error", err: { stage: "rede", message: e instanceof Error ? e.message : DROPPED.message } };
+      return { kind: "error", err: { stage: "rede", message: MSG_CAIU } };
     }
     if (job.aborted || closed) return { kind: "aborted" };
-    return { kind: "error", err: { stage: "rede", message: (DROPPED as { message: string }).message } };
+    return { kind: "error", err: { stage: "rede", message: MSG_CAIU } };
   }
 
   async function runJob(job: J) {
@@ -166,6 +166,11 @@ export function createTurnRunner<J extends JobBase>(o: RunnerOpts<J>) {
     /** Supera o atual (barge-in sem fala nova ainda). */
     supersedeCurrent() {
       if (current) supersede(current);
+    },
+    /** Aborta o atual e a fila (com onCancel), mas continua aceitando pedidos. */
+    clear() {
+      for (const q of [...queue]) abort(q);
+      if (current) abort(current);
     },
     busy: () => running,
     current: () => current,

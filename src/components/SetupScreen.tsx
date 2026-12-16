@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CallError } from "@/lib/call/api";
 import { fmtNum } from "@/lib/format";
 import { PRESETS, juntarMissao, textoDoPreset } from "@/lib/presets";
@@ -49,6 +49,19 @@ export function SetupScreen(p: SetupProps) {
   const [vozMsg, setVozMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
   const [testando, setTestando] = useState(false);
 
+  const erroRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // o erro aparece perto do botão, mas a tela pode ter voltado ao topo: leva o olhar até ele
+    if (!p.erro) return;
+    if (p.erro.kind === "codigo") {
+      const campo = document.getElementById("codigo");
+      campo?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      campo?.focus({ preventScroll: true });
+    } else {
+      erroRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    }
+  }, [p.erro]);
+
   const nomeP = sel?.nome;
   const opcoesVoz = p.vozes.vozes.includes(voz) ? p.vozes.vozes : [voz, ...p.vozes.vozes];
   const codigoAtivo = p.editandoCodigo ? p.rascunho.trim() : p.codigoSalvo;
@@ -74,8 +87,8 @@ export function SetupScreen(p: SetupProps) {
     setTestando(true);
     setVozMsg({ tipo: "info", texto: "Tocando a voz de teste…" });
     try {
-      await testarVoz(codigoAtivo, voz, tom, sel ? "foto" : "papai-noel");
-      setVozMsg({ tipo: "ok", texto: "Pronto! Se não ouviu nada, aumente o volume e tire o aparelho do silencioso." });
+      const r = await testarVoz(codigoAtivo, voz, tom, sel ? "foto" : "papai-noel");
+      setVozMsg({ tipo: r.st === "ok" ? "ok" : r.st === "warn" ? "info" : "erro", texto: r.info.charAt(0).toUpperCase() + r.info.slice(1) });
     } catch (e) {
       setVozMsg({ tipo: "erro", texto: e instanceof Error && e.message ? e.message : "Não consegui tocar a voz de teste agora." });
     } finally {
@@ -258,7 +271,7 @@ export function SetupScreen(p: SetupProps) {
         </div>
 
         {p.erro && (
-          <div className="erro-box" role="alert">
+          <div className="erro-box" role="alert" ref={erroRef}>
             <p data-testid="erro">{p.erro.message}</p>
             <button type="button" className="btn sec" data-testid="tentar-de-novo" onClick={p.onIniciar}>
               Tentar de novo

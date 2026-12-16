@@ -77,8 +77,8 @@ export function PersonagemEditor({ inicial, vozes, codigo, onSalvar, onExcluir, 
     if (!codigo) return setVozMsg("Digite o código de acesso na área dos pais antes de testar a voz.");
     setVozMsg("Tocando a voz de teste…");
     try {
-      await testarVoz(codigo, d.voz, d.tom, "foto");
-      setVozMsg("Pronto!");
+      const r = await testarVoz(codigo, d.voz, d.tom, "foto");
+      setVozMsg(r.info.charAt(0).toUpperCase() + r.info.slice(1));
     } catch (e) {
       setVozMsg(e instanceof Error && e.message ? e.message : "Não consegui tocar a voz de teste agora.");
     }
