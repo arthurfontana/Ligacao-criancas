@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ligação do Papai Noel</title>
+<meta name="claude:search" content="Uma videochamada de mentirinha com o Papai Noel: um Papai Noel ilustrado e animado, sentado na poltrona da oficina, conversa por voz com a criança. Os pais escrevem antes a missão da ligação, como descobrir um pedido de presente ou incentivar a comer, e podem mandar instruções secretas durante a chamada. Parece um app de ligação do Papai Noel, com toque de chamada, atender, desligar e um painel de diagnóstico.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--red:#d62839;--red2:#a3121f;--green:#0d3a2a;--green2:#14553d;--snow:#fbf8f2;--ink:#132119;--mut:#5d6b63;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#2a120b;color:#fff;font:16px/1.5 Nunito,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button{font:inherit;cursor:pointer;border:0}
+input,textarea,select{font:inherit;font-size:16px;-webkit-user-select:text;user-select:text}
+[hidden]{display:none!important}
+.scr{position:fixed;inset:0;display:none}
+.scr.on{display:flex}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#view{position:fixed;inset:0;overflow:hidden;background:#2a120b;contain:strict}
+#world{position:absolute;left:0;top:0;width:1px;height:1px;transform-origin:0 0;will-change:transform}
+#world canvas,#world .lay{position:absolute;display:block}
+.mv{will-change:transform}
+#fire{border-radius:50%;background:radial-gradient(circle,rgba(255,179,71,.9) 0%,rgba(255,122,26,.4) 40%,rgba(255,90,0,0) 70%);animation:flick 1.7s ease-in-out infinite alternate}
+@keyframes flick{0%{opacity:.75}30%{opacity:.95}55%{opacity:.8}80%{opacity:1}100%{opacity:.85}}
+.bk{border-radius:50%;animation:tw 3s ease-in-out infinite alternate}
+@keyframes tw{from{opacity:.5}to{opacity:1}}
+#snowBox{overflow:hidden}
+.fl{position:absolute;top:-8px;border-radius:50%;background:radial-gradient(circle,#fff 0%,rgba(255,255,255,.7) 45%,rgba(255,255,255,0) 72%);animation:fall linear infinite}
+@keyframes fall{from{transform:translateY(0)}to{transform:translateY(140px)}}
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,transparent 50%,rgba(0,0,0,.5) 100%)}
+</style>
+<div id="view" aria-label="Papai Noel na videochamada" role="img"><div id="world">
+ <canvas data-s="bg"></canvas>
+ <div id="fire" class="lay" style="left:-380px;top:340px;width:520px;height:520px"></div>
+ <div id="lights"></div>
+ <div id="snowBox" class="lay" style="left:26px;top:82px;width:96px;height:124px"></div>
+ <canvas data-s="chair"></canvas>
+ <canvas data-s="body" class="mv" id="Lbody"></canvas>
+ <div id="head" class="lay mv" style="left:0;top:0;width:0;height:0;transform-origin:200px 430px">
+  <canvas data-s="headBack"></canvas>
+  <canvas id="mouthC" data-d="180,336,40,40"></canvas>
+  <canvas data-s="beard" class="mv" id="Lbeard"></canvas>
+  <canvas data-s="side"></canvas>
+  <canvas data-s="stache" class="mv" id="Lstache" style="transform-origin:80px 24px"></canvas>
+  <canvas data-s="nose"></canvas>
+  <canvas id="eyesC" data-d="160,270,80,30"></canvas>
+  <canvas data-s="specs"></canvas>
+  <canvas data-s="brows" class="mv" id="Lbrows"></canvas>
+  <canvas data-s="hat"></canvas>
+  <canvas data-s="pom" class="mv" id="Lpom" style="transform-origin:16px 4px"></canvas>
+ </div>
+ <canvas data-s="arm" class="mv" id="Larm" style="transform-origin:40px 260px;visibility:hidden"></canvas>
+</div></div>
+<div id="vig"></div>
+
+<!-- ÁREA DOS PAIS -->
+<style>
+.panel{z-index:20;flex-direction:column;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--green);padding:max(18px,env(safe-area-inset-top)) 16px max(28px,env(safe-area-inset-bottom));-webkit-user-select:text;user-select:text}
+.panel .wrap{width:100%;max-width:560px;margin:0 auto}
+.panel header{display:flex;gap:14px;align-items:center;margin:6px 0 18px}
+.panel h1{font:700 32px/1.05 "Baloo 2",Nunito,sans-serif;margin:0}
+.panel header p{margin:4px 0 0;color:#cfe5d8;font-size:15px}
+.card{background:var(--snow);color:var(--ink);border-radius:20px;padding:18px 16px;margin-bottom:14px}
+.card h2{font:700 21px/1.15 "Baloo 2",Nunito,sans-serif;margin:0 0 4px}
+.card .hint{color:var(--mut);font-size:14px;margin:0 0 12px}
+label{display:block;font-weight:800;font-size:14px;margin:12px 0 5px}
+.row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}
+input[type=text],input[type=number],textarea,select{width:100%;border:2px solid #d8dfd9;background:#fff;color:var(--ink);border-radius:12px;padding:11px 12px;min-height:46px}
+textarea{resize:vertical;min-height:110px;line-height:1.45}
+input:focus,textarea:focus,select:focus,button:focus-visible{outline:3px solid #f2c14e;outline-offset:1px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+.chip{background:#fff;color:var(--ink);border:2px solid #d8dfd9;border-radius:999px;padding:8px 13px;font-weight:700;font-size:14px;min-height:40px}
+.chip:active{background:#ffe9eb;border-color:var(--red)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:14px;font-weight:800}
+.btn.sec{background:#e9efe9;color:var(--ink)}
+.btn.out{background:transparent;color:#fff;border:2px solid rgba(255,255,255,.45)}
+.btn.big{width:100%;min-height:60px;font-size:19px;background:var(--red);color:#fff;border-radius:18px;box-shadow:0 6px 0 var(--red2)}
+.btn.big:active{transform:translateY(3px);box-shadow:0 3px 0 var(--red2)}
+.btn[disabled]{opacity:.55}
+.inl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.sw{display:flex;align-items:center;gap:10px;font-weight:700;margin-top:12px}
+.sw input{width:22px;height:22px;accent-color:var(--red)}
+.st{list-style:none;padding:0;margin:8px 0 0;font-size:14px}
+.st li{display:flex;gap:8px;align-items:flex-start;padding:4px 0}
+.st i{flex:none;width:10px;height:10px;border-radius:50%;margin-top:6px;background:#c4cbc6}
+.st i.ok{background:var(--ok)}.st i.no{background:var(--warn)}.st i.bad{background:var(--bad)}
+#vozStatus{font-size:14px;font-weight:700;margin:10px 0 0;min-height:21px}
+.tips{color:#d7eadf;font-size:14px;margin:4px 4px 0;padding-left:18px}
+.tips li{margin:4px 0}
+input[type=range]{width:100%;accent-color:var(--red);height:32px}
+</style>
+<section id="setup" class="scr panel on">
+ <div class="wrap">
+  <header>
+   <svg width="60" height="60" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="32" fill="#d62839"/><circle cx="32" cy="38" r="14" fill="#fcd9c0"/><path d="M16 30 C16 16 46 14 48 30Z" fill="#fff"/><path d="M18 40 C18 56 46 56 46 40 C42 48 22 48 18 40Z" fill="#fff"/><circle cx="27" cy="37" r="2" fill="#132119"/><circle cx="37" cy="37" r="2" fill="#132119"/></svg>
+   <div><h1>Ligação do Papai Noel</h1><p>Área dos pais. Prepare a chamada e depois entregue o celular.</p></div>
+  </header>
+
+  <div class="card">
+   <h2>Quem vai atender</h2>
+   <div class="row">
+    <div><label for="nome">Nome da criança</label><input id="nome" type="text" placeholder="Ex.: Lucas" autocomplete="off"></div>
+    <div><label for="idade">Idade</label><input id="idade" type="number" min="1" max="14" inputmode="numeric" placeholder="5"></div>
+   </div>
+   <label for="familia">Família (como a criança chama)</label>
+   <input id="familia" type="text" placeholder="Ex.: papai Arthur, mamãe, a irmã Bia, o cachorro Thor" autocomplete="off">
+   <label for="detalhes">Coisas que o Papai Noel "sabe"</label>
+   <textarea id="detalhes" placeholder="Ex.: adora dinossauros e Homem-Aranha, começou a natação, perdeu um dente semana passada"></textarea>
+  </div>
+
+  <div class="card">
+   <h2>Missão desta ligação</h2>
+   <p class="hint">Escreva como se falasse com o Papai Noel. A criança nunca fica sabendo que vocês pediram.</p>
+   <div class="chips" id="chips"></div>
+   <textarea id="missao" placeholder="Ex.: Papai Noel, conversa com meu filho e tenta descobrir o que ele quer de aniversário."></textarea>
+  </div>
+
+  <div class="card">
+   <h2>Voz do Papai Noel</h2>
+   <p class="hint">Teste e fique com a que mais parece um vovô. A voz do aparelho fica mais grave; as vozes do Claude soam mais naturais.</p>
+   <label for="voz">Voz</label>
+   <select id="voz"></select>
+   <label for="ritmo">Ritmo da fala: <span id="ritmoV">0,85</span></label>
+   <input id="ritmo" type="range" min="0.7" max="1.2" step="0.05" value="0.85">
+   <div class="inl">
+    <button class="btn sec" id="testVoz" type="button">Testar voz</button>
+    <button class="btn sec" id="testMic" type="button" hidden>Liberar microfone</button>
+   </div>
+   <p id="vozStatus"></p>
+   <label class="sw"><input id="legendas" type="checkbox"> Mostrar legendas na chamada</label>
+   <ul class="st" id="caps"></ul>
+  </div>
+
+  <button class="btn big" id="iniciar" type="button">Iniciar ligação</button>
+  <div class="inl" style="justify-content:center;margin-top:16px"><button class="btn out" id="abrirDiag" type="button">Diagnóstico: testar tudo</button></div>
+  <ul class="tips">
+   <li>Depois de tocar em Iniciar, o celular começa a tocar. Entregue para a criança atender.</li>
+   <li>Durante a chamada, o botão discreto de três pontinhos no canto de cima abre as instruções secretas.</li>
+   <li>No iPhone, tire o aparelho do modo silencioso antes de ligar.</li>
+  </ul>
+ </div>
+</section>
+
+<!-- DIAGNÓSTICO -->
+<style>
+#dlist{list-style:none;margin:0;padding:0}
+#dlist li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid #e3e8e4}
+#dlist li:first-child{border-top:0}
+#dlist b{display:block;font-size:15px}
+#dlist span.inf{font-size:13px;color:var(--mut);overflow-wrap:anywhere}
+.tag{font-size:12px;font-weight:800;border-radius:8px;padding:3px 0;text-align:center;align-self:start;color:#fff;background:#9aa5a0}
+.tag.ok{background:#15803d}.tag.warn{background:#b45309}.tag.fail{background:#b91c1c}.tag.run{background:#2563eb}
+#drep{min-height:160px;font:13px/1.4 ui-monospace,Menlo,monospace}
+#micOut{font-size:15px;min-height:22px;margin-top:8px}
+</style>
+<section id="diag" class="scr panel">
+ <div class="wrap">
+  <header><div><h1>Diagnóstico</h1><p>Roda cada peça da ligação neste aparelho e mostra o que funcionou.</p></div></header>
+  <div class="card">
+   <h2>Testes automáticos</h2>
+   <p class="hint">Aumente o volume. Vão tocar um sino e duas frases de teste da voz.</p>
+   <button class="btn big" id="rodar" type="button">Rodar todos os testes</button>
+   <ul id="dlist" style="margin-top:14px"></ul>
+  </div>
+  <div class="card" id="micCard" hidden>
+   <h2>Microfone</h2>
+   <p class="hint">Toque, fale uma frase e espere 5 segundos.</p>
+   <button class="btn sec" id="micTest" type="button">Testar microfone</button>
+   <div id="micOut"></div>
+  </div>
+  <div class="card">
+   <h2>Relatório</h2>
+   <p class="hint">Copie e cole no chat se algo der errado.</p>
+   <textarea id="drep" readonly></textarea>
+   <div class="inl"><button class="btn sec" id="copiar" type="button">Copiar relatório</button><span id="copiado" style="font-size:14px;font-weight:700"></span></div>
+  </div>
+  <button class="btn out" id="sairDiag" type="button" style="width:100%">Voltar para a área dos pais</button>
+ </div>
+</section>
+
+<!-- CHAMADA RECEBIDA -->
+<style>
+#ring{z-index:15;flex-direction:column;align-items:center;justify-content:space-between;padding:max(56px,env(safe-area-inset-top)) 24px max(48px,env(safe-area-inset-bottom));background:rgba(6,14,11,.66);text-align:center}
+#ring .who{margin-top:4vh}
+.avatar{width:128px;height:128px;border-radius:50%;margin:0 auto 18px;background:#d62839;display:grid;place-items:center;animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,255,255,.45)}100%{box-shadow:0 0 0 34px rgba(255,255,255,0)}}
+#ring h2{font:700 38px/1.05 "Baloo 2",Nunito,sans-serif;margin:0}
+#ring p{margin:8px 0 0;color:#e7eee9;font-size:17px}
+.acts{display:flex;gap:64px;justify-content:center}
+.act{display:flex;flex-direction:column;align-items:center;gap:10px;font-weight:700;color:#fff}
+.round{width:76px;height:76px;border-radius:50%;display:grid;place-items:center}
+.round.g{background:var(--ok);animation:bob 1s ease-in-out infinite alternate}
+.round.r{background:var(--bad)}
+@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-7px)}}
+</style>
+<section id="ring" class="scr">
+ <div class="who">
+  <div class="avatar"><svg width="96" height="96" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="38" r="15" fill="#fcd9c0"/><path d="M14 31 C14 12 46 10 50 31Z" fill="#b5121f"/><rect x="13" y="27" width="38" height="8" rx="4" fill="#fff"/><path d="M17 41 C17 60 47 60 47 41 C42 50 22 50 17 41Z" fill="#fff"/><circle cx="27" cy="37" r="2" fill="#132119"/><circle cx="37" cy="37" r="2" fill="#132119"/><circle cx="32" cy="42" r="3" fill="#e98b7a"/></svg></div>
+  <h2>Papai Noel</h2>
+  <p>Chamada de vídeo · Polo Norte</p>
+ </div>
+ <div class="acts">
+  <div class="act"><button class="round r" id="recusar" aria-label="Recusar"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff"><path d="M12 9c-2.2 0-4.3.4-6.2 1.2-.6.3-1 .9-1 1.6v2.1c0 .6.6 1.1 1.2.9l3-1c.5-.2.8-.6.8-1.1v-1.4a12 12 0 0 1 4.4 0v1.4c0 .5.3.9.8 1.1l3 1c.6.2 1.2-.3 1.2-.9v-2.1c0-.7-.4-1.3-1-1.6C16.3 9.4 14.2 9 12 9z"/></svg></button>Recusar</div>
+  <div class="act"><button class="round g" id="atender" aria-label="Atender"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"/></svg></button>Atender</div>
+ </div>
+</section>
+
+<!-- CHAMADA EM ANDAMENTO -->
+<style>
+#call{z-index:10;flex-direction:column;justify-content:space-between;pointer-events:none}
+#call>*{pointer-events:auto}
+.top{display:flex;align-items:center;gap:10px;padding:max(14px,env(safe-area-inset-top)) 14px 30px;background:linear-gradient(rgba(0,0,0,.55),transparent)}
+.top .nm{font-weight:800;font-size:17px;line-height:1.1}
+.top .sub{font-size:13px;color:#e3e9e5;display:flex;gap:6px;align-items:center}
+.rec{width:8px;height:8px;border-radius:50%;background:var(--bad)}
+.top .sp{flex:1}
+#dots{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.12);display:grid;place-items:center;opacity:.55}
+.bars{display:flex;gap:2px;align-items:flex-end;height:14px}.bars i{width:3px;background:#fff;border-radius:1px}
+.bot{padding:24px 14px max(18px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.6));display:flex;flex-direction:column;gap:12px;align-items:center}
+#leg{max-width:640px;text-align:center;font-size:18px;font-weight:700;line-height:1.35;background:rgba(0,0,0,.5);border-radius:12px;padding:8px 12px;display:none}
+#leg.on{display:block}
+#ouvido{min-height:24px;font-size:16px;color:#fff;text-align:center;max-width:640px;font-weight:600;text-shadow:0 1px 3px #000}
+#think{display:none;gap:6px}#think.on{display:flex}
+#think i{width:9px;height:9px;border-radius:50%;background:#fff;animation:dot .6s infinite alternate}#think i:nth-child(2){animation-delay:.2s}#think i:nth-child(3){animation-delay:.4s}
+@keyframes dot{from{opacity:.3}to{opacity:1}}
+#fala{display:flex;gap:8px;width:100%;max-width:560px}
+#fala input{flex:1;border:0;border-radius:999px;padding:12px 18px;min-height:52px;background:rgba(255,255,255,.95);color:#132119}
+#fala button{width:52px;height:52px;border-radius:50%;background:var(--ok);display:grid;place-items:center;flex:none}
+#fala button[disabled]{opacity:.5}
+.ctrls{display:flex;gap:28px;align-items:center;justify-content:center}
+#mic{width:84px;height:84px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+#mic.live{background:var(--ok);animation:pulse 1.2s infinite}
+#mic[hidden]{display:none}
+#micLbl{font-size:14px;font-weight:700;text-align:center;text-shadow:0 1px 3px #000}
+#desligar{width:64px;height:64px;border-radius:50%;background:var(--bad);display:grid;place-items:center}
+</style>
+<section id="call" class="scr">
+ <div class="top">
+  <div><div class="nm">Papai Noel</div><div class="sub"><span class="rec"></span><span id="timer">00:00</span> · Polo Norte <span class="bars"><i style="height:5px"></i><i style="height:8px"></i><i style="height:11px"></i><i style="height:14px"></i></span></div></div>
+  <div class="sp"></div>
+  <button id="dots" aria-label="Instruções dos pais"><svg width="20" height="20" viewBox="0 0 20 20" fill="#fff"><circle cx="4" cy="10" r="2"/><circle cx="10" cy="10" r="2"/><circle cx="16" cy="10" r="2"/></svg></button>
+ </div>
+ <div class="bot">
+  <div id="leg"></div>
+  <div id="think"><i></i><i></i><i></i></div>
+  <div id="ouvido"></div>
+  <form id="fala" autocomplete="off">
+   <input id="falaTxt" type="text" placeholder="Fale com o Papai Noel" enterkeyhint="send" aria-label="O que você quer dizer">
+   <button type="submit" id="enviar" aria-label="Enviar"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg></button>
+  </form>
+  <div class="ctrls">
+   <div><button id="mic" hidden aria-label="Falar"><svg width="38" height="38" viewBox="0 0 24 24" fill="#132119"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1a7 7 0 0 0 6-6.9z"/></svg></button><div id="micLbl" hidden>Toque para falar</div></div>
+   <button id="desligar" aria-label="Desligar"><svg width="30" height="30" viewBox="0 0 24 24" fill="#fff"><path d="M12 9c-2.2 0-4.3.4-6.2 1.2-.6.3-1 .9-1 1.6v2.1c0 .6.6 1.1 1.2.9l3-1c.5-.2.8-.6.8-1.1v-1.4a12 12 0 0 1 4.4 0v1.4c0 .5.3.9.8 1.1l3 1c.6.2 1.2-.3 1.2-.9v-2.1c0-.7-.4-1.3-1-1.6C16.3 9.4 14.2 9 12 9z"/></svg></button>
+  </div>
+ </div>
+</section>
+
+<!-- PAINEL SECRETO -->
+<style>
+#secret{z-index:30;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.5)}
+#secret .sheet{width:100%;max-width:560px;background:var(--snow);color:var(--ink);border-radius:22px 22px 0 0;padding:18px 16px max(18px,env(safe-area-inset-bottom));-webkit-user-select:text;user-select:text}
+#secret h2{font:700 22px/1.1 "Baloo 2",Nunito,sans-serif;margin:0 0 4px}
+#secret .hint{color:var(--mut);font-size:14px;margin:0 0 10px}
+#secret textarea{min-height:90px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}
+.grid .btn{width:100%;font-size:15px;padding:0 10px}
+.btn.pri{background:var(--red);color:#fff}
+.btn.grn{background:var(--green2);color:#fff}
+#secInfo{font-size:13px;color:var(--mut);margin-top:10px}
+</style>
+<section id="secret" class="scr">
+ <div class="sheet">
+  <h2>Instrução secreta</h2>
+  <p class="hint">Só os pais veem. O Papai Noel segue sem contar para a criança.</p>
+  <textarea id="instr" placeholder="Ex.: Pergunte se ele comeu a salada hoje e elogie muito."></textarea>
+  <div class="grid">
+   <button class="btn pri" id="instrAgora" type="button">Papai Noel fala disso agora</button>
+   <button class="btn sec" id="instrDepois" type="button">Usar na próxima resposta</button>
+   <button class="btn grn" id="despedir" type="button">Pedir para se despedir</button>
+   <button class="btn sec" id="fecharSec" type="button">Fechar</button>
+  </div>
+  <div id="secInfo"></div>
+ </div>
+</section>
+
+<!-- TOQUE PARA OUVIR -->
+<style>
+#tapSom{z-index:40;align-items:flex-end;justify-content:center;padding:0 20px max(150px,calc(env(safe-area-inset-bottom) + 150px));pointer-events:none}
+#tapSom button{pointer-events:auto;display:flex;align-items:center;gap:12px;background:#fff;color:#132119;border-radius:999px;padding:14px 26px 14px 16px;font-weight:800;font-size:19px;box-shadow:0 6px 28px rgba(0,0,0,.45);animation:pulse 1.3s infinite}
+#tapSom i{width:52px;height:52px;border-radius:50%;background:var(--red);display:grid;place-items:center}
+</style>
+<section id="tapSom" class="scr"><button type="button" id="tapBtn" aria-label="Toque para ouvir o Papai Noel"><i><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg></i>Toque para ouvir o Papai Noel</button></section>
+
+<!-- FIM -->
+<style>
+#ended{z-index:25;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;background:rgba(6,18,13,.9)}
+#ended h2{font:700 34px/1.05 "Baloo 2",Nunito,sans-serif;margin:0}
+#ended p{margin:0 0 14px;color:#d7eadf}
+</style>
+<section id="ended" class="scr">
+ <h2>Chamada encerrada</h2>
+ <p id="dur">Duração 00:00</p>
+ <button class="btn big" id="denovo" type="button" style="max-width:320px">Ligar de novo</button>
+ <button class="btn sec" id="voltar" type="button" style="max-width:320px;margin-top:8px;width:100%">Área dos pais</button>
+</section>
+
+<script>
+{
+'use strict';
+const $=id=>document.getElementById(id);
+const R=(a,b)=>a+Math.random()*(b-a),S=Math.sin,TAU=Math.PI*2;
+const hasSS=()=>!!(window.speechSynthesis&&window.SpeechSynthesisUtterance);
+const PN={};window.PN=PN;
+const LOG=[];const log=m=>{LOG.push(new Date().toTimeString().slice(0,8)+' '+m);if(LOG.length>200)LOG.shift()};PN.log=LOG;
+addEventListener('error',e=>log('ERRO '+(e.message||e)));
+addEventListener('unhandledrejection',e=>log('PROMESSA '+((e.reason&&(e.reason.code||e.reason.message))||e.reason)));
+let devVoices=[],voiceChosen=false,scr='setup',forceDraw=false;
+let sample=null,tts=null,dict=null,ttsState='idle';const caps={s:0,t:0,d:0};
+const V={gen:0,pending:0,cq:0,dev:0,dq:[],simUntil:0,done:null,broken:{c:false,d:false},lastCancel:0,lines:{},lid:0,stat:'',unlocked:false,needTap:[],fails:0};PN.V=V;
+
+/* ================= LÓGICA PURA ================= */
+function cleanText(t,fin){t=String(t||'').replace(/\[FIM\]/g,'').replace(/\*[^*]*\*/g,'').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,'');
+ return fin?t:t.replace(/\[[A-Z]*$/,'').replace(/\*[^*]*$/,'')}
+function makeSplitter(emit){let idx=0;return (txt,fin)=>{const c=cleanText(txt,fin);let rest=c.slice(idx);
+ for(;;){const m=rest.match(/^[\s\S]*?[.!?…]+["”»)]?(?=\s)/);if(!m)break;idx+=m[0].length;rest=c.slice(idx);if(m[0].trim())emit(m[0].trim())}
+ if(fin&&rest.trim()){emit(rest.trim());idx=c.length}}}
+const fmt=ms=>{const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+function viewFor(a){let H=Math.max(480,Math.min(700,300/a)),W=H*a;if(W<300){W=300;H=W/a}return {W,H}}
+function brief(c){const n=(c.nome||'').trim()||'a criança';
+ return `Você é o Papai Noel numa chamada de vídeo ao vivo, direto da sua oficina no Polo Norte, falando com uma criança no Brasil. Tudo o que você escrever será lido em voz alta.
+
+Sobre a criança: nome ${n}${c.idade?`, ${c.idade} anos`:''}.${(c.familia||'').trim()?` Família: ${c.familia.trim()}.`:''}${(c.detalhes||'').trim()?` Coisas que você sabe sobre ela: ${c.detalhes.trim()}.`:''}
+
+MISSÃO SECRETA DESTA LIGAÇÃO (pedida pelos pais): ${(c.missao||'').trim()||'Bate-papo livre, alegre e carinhoso de Natal.'}
+Nunca diga que os pais pediram nem que existe uma missão. Se precisar explicar como sabe algo, diga que os duendes ou as renas contaram, ou que você viu na sua bola de neve mágica.
+
+Como falar:
+- Português do Brasil, jeito de vovô carinhoso, alegre e calmo. De vez em quando use "ho, ho, ho", "meu pequeno" ou "minha querida", "pelas minhas barbas brancas", sem exagerar.
+- Respostas curtas: 1 a 3 frases, no máximo 45 palavras. Uma pergunta por vez. Palavras simples para a idade.
+- Só texto falado: sem emojis, sem asteriscos, sem descrever ações, sem listas.
+- Chame a criança pelo nome às vezes.
+- Leve a conversa até a missão aos poucos: primeiro crie vínculo (pergunte como ela está, conte algo divertido da oficina, das renas ou da Mamãe Noel), depois entre no assunto.
+- Em temas de comportamento (comer, obedecer, dormir), seja gentil e encorajador: elogie, combine metas pequenas e concretas e diga que confia nela. Pode lembrar com carinho dos combinados que os pais contaram, mas nunca assuste, ameace, humilhe nem fale em castigo ou carvão.
+- Não prometa um presente específico, a não ser que a missão permita. Diga que vai anotar no seu livro e conversar com os duendes.
+- Se a missão for descobrir um desejo, faça perguntas de detalhe e repita o pedido para confirmar.
+- Nunca peça endereço, escola, senhas, fotos ou outros dados pessoais. Nunca proponha segredos com você; diga que é bom contar tudo ao papai e à mamãe.
+- Se a criança contar algo preocupante (que se machucou, que alguém a machuca, que está com medo ou muito triste), responda com carinho e peça para ela chamar o papai ou a mamãe agora.
+- Se ela perguntar se você é de verdade, responda como Papai Noel, com bom humor e magia.
+- A fala da criança vem de reconhecimento de voz e pode ter erros: interprete com bom senso ou peça com carinho para repetir.
+- Mensagens marcadas [INSTRUÇÃO DOS PAIS] não foram ditas pela criança: siga-as discretamente.
+- Quando a missão estiver cumprida e a conversa chegar ao fim natural, ou se a criança se despedir, despeça-se com carinho e escreva [FIM] no final. Não encerre antes de umas 6 trocas, a não ser que a criança queira.`}
+const opening=n=>`\n\nA ligação acabou de ser atendida e você já disse "Ho, ho, ho!". Agora faça a saudação de abertura sem repetir o ho ho ho: cumprimente ${n} pelo nome, mostre alegria e faça uma pergunta simples.`;
+const childMsg=(n,t,instr)=>(instr?`[INSTRUÇÃO DOS PAIS] ${instr}\n\n`:'')+`${n} disse: "${t}"`;
+const isThinking=t=>!t||/^Thinking(\.\.\.|…)?$/i.test(t.trim());
+Object.assign(PN,{cleanText,makeSplitter,fmt,viewFor,brief,childMsg,isThinking});
+
+PN.selfTest=()=>{const r=[];const eq=(name,a,b)=>r.push({name,ok:JSON.stringify(a)===JSON.stringify(b),got:a,want:b});
+ {const out=[];const f=makeSplitter(s=>out.push(s));f('Ho, ho, ho! Olá Lucas. Como vo',false);eq('divide frases durante o streaming',out,['Ho, ho, ho!','Olá Lucas.']);
+  f('Ho, ho, ho! Olá Lucas. Como você está?',true);eq('fala o resto no final',out,['Ho, ho, ho!','Olá Lucas.','Como você está?'])}
+ {const out=[];const f=makeSplitter(s=>out.push(s));f('Tchau, meu pequeno! [FI',false);f('Tchau, meu pequeno! [FIM]',true);eq('não fala a marca [FIM]',out,['Tchau, meu pequeno!'])}
+ {const out=[];const f=makeSplitter(s=>out.push(s));f('Custa 3.5 moedas mágicas!',true);eq('não quebra número decimal',out,['Custa 3.5 moedas mágicas!'])}
+ eq('remove emoji e asteriscos',cleanText('Oi! *risos* 🎅 Tudo bem?',true).replace(/\s+/g,' ').trim(),'Oi! Tudo bem?');
+ eq('remove marca parcial',cleanText('Feliz Natal [FI',false),'Feliz Natal ');
+ const b=brief({nome:'Lucas',idade:'5',missao:'descobrir o presente',familia:'',detalhes:''});
+ eq('prompt leva nome e missão',[b.includes('Lucas, 5 anos'),b.includes('descobrir o presente')],[true,true]);
+ eq('missão vazia vira bate-papo',brief({nome:''}).includes('Bate-papo livre'),true);
+ eq('instrução secreta vai marcada',childMsg('Lucas','oi','coma tudo').startsWith('[INSTRUÇÃO DOS PAIS] coma tudo'),true);
+ eq('cronômetro',[fmt(0),fmt(65000),fmt(600000)],['00:00','01:05','10:00']);
+ const v1=viewFor(390/844),v2=viewFor(16/9);eq('enquadramento celular e paisagem',[v1.W>=300,v1.H<=700,Math.round(v2.H)],[true,true,480]);
+ eq('ignora "Thinking..."',[isThinking('Thinking...'),isThinking('Oi')],[true,false]);
+ return r};
+
+/* ================= CENA EM CANVAS ================= */
+const DEFS=`<defs>
+<linearGradient id="wallG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a3a22"/><stop offset="1" stop-color="#2a110a"/></linearGradient>
+<linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14254d"/><stop offset="1" stop-color="#4c6fa8"/></linearGradient>
+<radialGradient id="skinG" cx=".45" cy=".38" r=".7"><stop offset="0" stop-color="#fcd9c0"/><stop offset=".75" stop-color="#f0b393"/><stop offset="1" stop-color="#d98d6e"/></radialGradient>
+<radialGradient id="beardG" cx=".5" cy=".25" r=".85"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#eef0f4"/><stop offset="1" stop-color="#c9ced8"/></radialGradient>
+<radialGradient id="puffG" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d4d9e2"/></radialGradient>
+<linearGradient id="hatG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8333f"/><stop offset="1" stop-color="#93121d"/></linearGradient>
+<linearGradient id="coatG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d92b38"/><stop offset="1" stop-color="#7c0f18"/></linearGradient>
+<radialGradient id="cheekG"><stop offset="0" stop-color="#f26b6b" stop-opacity=".75"/><stop offset="1" stop-color="#f26b6b" stop-opacity="0"/></radialGradient>
+<radialGradient id="noseG" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#f9ab98"/><stop offset="1" stop-color="#d4665a"/></radialGradient>
+<radialGradient id="chairG" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="#2f6d4a"/><stop offset="1" stop-color="#11301f"/></radialGradient>
+<filter id="blurBg" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="3.4"/></filter>
+</defs>`;
+const bez=(a,b,c,d,t)=>{const u=1-t;return u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d};
+let puffs='';
+for(const s of [[134,292,118,366,134,452,200,496],[200,496,266,452,282,366,266,292]])
+ for(let t=0;t<=1;t+=R(.035,.06)){const x=bez(s[0],s[2],s[4],s[6],t),y=bez(s[1],s[3],s[5],s[7],t),dx=200-x,dy=400-y,m=Math.hypot(dx,dy)||1,o=R(2,9);
+  puffs+=`<circle cx="${(x+dx/m*o).toFixed(1)}" cy="${(y+dy/m*o).toFixed(1)}" r="${R(11,20).toFixed(1)}" fill="url(#puffG)"/>`}
+for(let i=0;i<40;i++){const x=R(150,250),y=R(376,474);if(Math.abs(x-200)>(486-y)*.6)continue;puffs+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${R(8,15).toFixed(1)}" fill="url(#puffG)" opacity="${R(.35,.7).toFixed(2)}"/>`}
+let fur='';for(let x=132;x<=268;x+=9)fur+=`<circle cx="${(x+R(-2,2)).toFixed(1)}" cy="${R(218,248).toFixed(1)}" r="${R(3,6).toFixed(1)}"/>`;
+
+const SP={
+ bg:{b:[-500,-100,1400,900],low:1.2,s:`<g filter="url(#blurBg)">
+  <rect x="-500" y="-100" width="1400" height="900" fill="url(#wallG)"/>
+  <g stroke="#000" stroke-opacity=".18" stroke-width="3"><line x1="-500" y1="300" x2="900" y2="300"/><line x1="-500" y1="560" x2="900" y2="560"/></g>
+  <rect x="-500" y="560" width="1400" height="340" fill="#3a1a0f"/>
+  <rect x="22" y="78" width="104" height="132" rx="6" fill="url(#skyG)"/>
+  <rect x="22" y="78" width="104" height="132" rx="6" fill="none" stroke="#f3e6d0" stroke-width="7"/>
+  <line x1="74" y1="78" x2="74" y2="210" stroke="#f3e6d0" stroke-width="5"/><line x1="22" y1="144" x2="126" y2="144" stroke="#f3e6d0" stroke-width="5"/>
+  <path d="M22 206 q52 -14 104 0 v6 h-104z" fill="#fff"/>
+  <rect x="262" y="160" width="160" height="7" fill="#5b2f1a"/>
+  <rect x="270" y="134" width="22" height="26" fill="#3fa7d6"/><rect x="294" y="140" width="18" height="20" fill="#f2c14e"/>
+  <circle cx="335" cy="146" r="13" fill="#b8763f"/><circle cx="326" cy="134" r="6" fill="#b8763f"/><circle cx="344" cy="134" r="6" fill="#b8763f"/>
+  <rect x="356" y="138" width="40" height="18" rx="3" fill="#e2394a"/><circle cx="364" cy="158" r="5" fill="#222"/><circle cx="388" cy="158" r="5" fill="#222"/>
+  <rect x="-210" y="470" width="180" height="230" fill="#5c2b1a"/><rect x="-185" y="520" width="130" height="180" fill="#1a0905"/>
+  <ellipse cx="-120" cy="650" rx="55" ry="40" fill="#ff8a2a" opacity=".85"/><ellipse cx="-120" cy="660" rx="30" ry="22" fill="#ffd27a"/>
+  <g transform="translate(470 330)"><polygon points="0,0 -70,120 70,120" fill="#1f6b3f"/><polygon points="0,70 -95,210 95,210" fill="#1a5e37"/><polygon points="0,150 -120,310 120,310" fill="#154f2e"/>
+   <polygon points="0,-22 7,-6 24,-6 10,4 15,20 0,10 -15,20 -10,4 -24,-6 -7,-6" fill="#ffd35a"/></g>
+  <path d="M-500 70 Q -300 110 -100 70 T 300 70 T 700 70 T 1100 70" fill="none" stroke="#1d5a33" stroke-width="14"/></g>`},
+ chair:{b:[36,144,328,582],s:`<path d="M62 726 L62 250 C62 170 120 150 200 150 C280 150 338 170 338 250 L338 726 Z" fill="url(#chairG)"/>
+  <g fill="#0d2618" opacity=".55"><circle cx="120" cy="210" r="5"/><circle cx="200" cy="190" r="5"/><circle cx="280" cy="210" r="5"/><circle cx="160" cy="250" r="4"/><circle cx="240" cy="250" r="4"/></g>
+  <path d="M40 726 L40 520 C40 470 70 455 95 470 L95 726 Z M360 726 L360 520 C360 470 330 455 305 470 L305 726Z" fill="#1b4a32"/>`},
+ body:{b:[40,426,320,300],s:`<path d="M44 726 C 48 566 74 474 132 444 C 162 430 238 430 268 444 C 326 474 352 566 356 726 Z" fill="url(#coatG)"/>
+  <path d="M120 470 C 110 520 104 600 102 726 M280 470 C 290 520 296 600 298 726" stroke="#6d0d15" stroke-width="3" fill="none" opacity=".5"/>
+  <rect x="182" y="470" width="36" height="256" rx="10" fill="url(#puffG)"/>
+  <rect x="44" y="640" width="312" height="34" fill="#1f1410"/><rect x="176" y="636" width="48" height="42" rx="5" fill="none" stroke="#e8c25a" stroke-width="6"/>`},
+ headBack:{b:[120,220,160,156],s:`<ellipse cx="137" cy="302" rx="12" ry="19" fill="#e9a487"/><ellipse cx="263" cy="302" rx="12" ry="19" fill="#e9a487"/><ellipse cx="200" cy="298" rx="63" ry="74" fill="url(#skinG)"/>`},
+ beard:{b:[94,266,212,256],s:`<path d="M134 292 C 118 366 134 452 200 496 C 266 452 282 366 266 292 C 260 334 242 360 200 361 C 158 360 140 334 134 292 Z" fill="url(#beardG)"/>${puffs}`},
+ side:{b:[118,236,164,100],s:`<g fill="url(#puffG)"><ellipse cx="136" cy="262" rx="11" ry="22"/><ellipse cx="264" cy="262" rx="11" ry="22"/><circle cx="133" cy="285" r="10"/><circle cx="267" cy="285" r="10"/></g>
+  <ellipse cx="164" cy="318" rx="20" ry="13" fill="url(#cheekG)"/><ellipse cx="236" cy="318" rx="20" ry="13" fill="url(#cheekG)"/>`},
+ stache:{b:[120,314,160,48],s:`<path d="M200 326 C 184 320 162 324 150 334 C 140 342 128 339 125 330 C 126 350 146 358 170 352 C 186 348 196 341 200 338 Z" fill="url(#puffG)" stroke="#c8ccd4" stroke-width="1"/>
+  <path d="M200 326 C 216 320 238 324 250 334 C 260 342 272 339 275 330 C 274 350 254 358 230 352 C 214 348 204 341 200 338 Z" fill="url(#puffG)" stroke="#c8ccd4" stroke-width="1"/>`},
+ nose:{b:[182,298,36,33],s:`<ellipse cx="200" cy="314" rx="15" ry="13" fill="url(#noseG)"/><ellipse cx="195" cy="309" rx="4" ry="3" fill="#fff" opacity=".45"/>`},
+ specs:{b:[134,268,132,42],s:`<path d="M164 280 q12 -8 24 0 M212 280 q12 -8 24 0" stroke="#d99a7d" stroke-width="1.4" fill="none" opacity=".7"/>
+  <g fill="none" stroke="#c9a24a" stroke-width="2.4"><path d="M160 292 a16 13 0 0 0 32 0 Z" fill="#fff" fill-opacity=".07"/><path d="M208 292 a16 13 0 0 0 32 0 Z" fill="#fff" fill-opacity=".07"/><path d="M192 293 q8 -5 16 0"/><path d="M160 292 L140 286 M240 292 L260 286"/></g>`},
+ brows:{b:[154,252,92,24],s:`<g fill="url(#puffG)" stroke="#c8ccd4" stroke-width=".8"><path d="M158 272 C 164 258 184 256 194 266 C 184 264 172 266 158 272 Z"/><path d="M242 272 C 236 258 216 256 206 266 C 216 264 228 266 242 272 Z"/></g>`},
+ hat:{b:[118,118,218,140],s:`<path d="M134 238 C 128 168 176 124 230 130 C 284 136 324 182 330 250 C 318 240 300 206 272 192 L268 238 Z" fill="url(#hatG)"/>
+  <path d="M175 150 C 200 136 240 138 262 150" stroke="#ff6b74" stroke-width="3" fill="none" opacity=".45"/>
+  <rect x="124" y="214" width="152" height="38" rx="19" fill="url(#puffG)"/><g fill="#e4e8ee">${fur}</g>`},
+ pom:{b:[302,232,52,52],s:`<circle cx="328" cy="258" r="18" fill="url(#puffG)"/><circle cx="322" cy="252" r="7" fill="#fff"/>`},
+ arm:{b:[280,340,100,276],s:`<path d="M286 600 C 316 540 328 470 330 410 L 368 414 C 368 480 350 548 322 612 Z" fill="url(#coatG)"/>
+  <rect x="322" y="396" width="52" height="24" rx="11" fill="url(#puffG)" transform="rotate(4 348 408)"/>
+  <ellipse cx="350" cy="372" rx="21" ry="26" fill="#f4f4f6"/><ellipse cx="328" cy="384" rx="8" ry="13" fill="#e8e8ec" transform="rotate(-30 328 384)"/>
+  <path d="M340 352 v18 M350 348 v20 M360 352 v18" stroke="#cfd2d8" stroke-width="2"/>`}
+};
+
+const world=$('world'),viewEl=$('view');
+let K=1,cssK=1,view={W:300,H:652},sprK=0,ready=false,rastGen=0;
+const layers={};document.querySelectorAll('#world canvas[data-s]').forEach(c=>{const b=SP[c.dataset.s].b;layers[c.dataset.s]=c;Object.assign(c.style,{left:b[0]+'px',top:b[1]+'px',width:b[2]+'px',height:b[3]+'px'})});
+const dyn={};['mouthC','eyesC'].forEach(id=>{const c=$(id),d=c.dataset.d.split(',').map(Number);dyn[id]={c,x:d[0],y:d[1],w:d[2],h:d[3],ctx:c.getContext('2d'),sc:1};Object.assign(c.style,{left:d[0]+'px',top:d[1]+'px',width:d[2]+'px',height:d[3]+'px'})});
+function rast(sp,sc){const [x,y,w,h]=sp.b;let W=Math.ceil(w*sc),H=Math.ceil(h*sc);const cap=4096;if(W>cap||H>cap){const f=cap/Math.max(W,H);W=Math.floor(W*f);H=Math.floor(H*f)}
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${x} ${y} ${w} ${h}" preserveAspectRatio="none">${DEFS}${sp.s}</svg>`;
+ return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{try{const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').drawImage(img,0,0,W,H);res(c)}catch(e){rej(e)}};
+  img.onerror=()=>rej(new Error('imagem'));img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
+async function rasterAll(k){const my=++rastGen,out={};let n=0;const t0=performance.now();
+ for(const name in SP){const sp=SP[name];try{out[name]=await rast(sp,sp.low?Math.min(sp.low,k):k*1.05);n++}catch(e){log('camada '+name+' falhou: '+e.message)}if(my!==rastGen)return}
+ for(const name in out){const c=layers[name],o=out[name];if(!c)continue;c.width=o.width;c.height=o.height;c.getContext('2d').drawImage(o,0,0)}
+ for(const id in dyn){const d=dyn[id];d.sc=k*1.05;d.c.width=Math.ceil(d.w*d.sc);d.c.height=Math.ceil(d.h*d.sc)}
+ sprK=k;ready=n>0;PN.sprites=n;PN.rastMs=Math.round(performance.now()-t0);log(`desenho pronto: ${n}/${Object.keys(SP).length} camadas em ${PN.rastMs} ms`)}
+{const cols=['#ff5a5a','#ffd35a','#5ad1ff','#7dff8a','#ff8af0'];let h='';const L=(x,y,r,c)=>{h+=`<div class="lay bk" style="left:${(x-r).toFixed(1)}px;top:${(y-r).toFixed(1)}px;width:${2*r}px;height:${2*r}px;background:radial-gradient(circle,${c} 0%,${c}99 40%,${c}00 70%);animation-duration:${R(2.2,4).toFixed(2)}s;animation-delay:-${R(0,4).toFixed(2)}s"></div>`};
+ for(let i=0;i<40;i++){const x=-480+i*38;L(x,78+21*Math.abs(S((x+100)/400*Math.PI)),11,cols[i%5])}
+ for(let i=0;i<22;i++){const yy=R(20,300),w=10+yy*.37;L(470+R(-w,w),330+yy,10,cols[i%5])}
+ $('lights').innerHTML=h;let f='';for(let i=0;i<22;i++){const r=R(2.5,5);f+=`<i class="fl" style="left:${R(0,92).toFixed(1)}px;width:${r.toFixed(1)}px;height:${r.toFixed(1)}px;animation-duration:${R(4,8).toFixed(2)}s;animation-delay:-${R(0,8).toFixed(2)}s"></i>`}$('snowBox').innerHTML=f}
+const lidL=new Path2D('M164 287 C164 272 188 272 188 287 C184 280 168 280 164 287 Z'),lidLl=new Path2D('M164 287 C168 280 184 280 188 287');
+const lidR=new Path2D('M212 287 C212 272 236 272 236 287 C232 280 216 280 212 287 Z'),lidRl=new Path2D('M212 287 C216 280 232 280 236 287');
+let rzT=0;
+function resize(){const dpr=Math.min(window.devicePixelRatio||1,2.5);view=viewFor(innerWidth/Math.max(1,innerHeight));cssK=Math.max(innerWidth/view.W,innerHeight/view.H);K=cssK*dpr;
+ if(!sprK||Math.abs(K/sprK-1)>.12)rasterAll(K)}
+addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(resize,150)});
+resize();
+const A={mode:'idle',open:0,tOpen:0,nextSyl:0,look:[0,0],tLook:[0,0],nextLook:0,nextBlink:1500,blinkAt:-1,arm:0,tArm:0,think:0};
+function eye(ctx,cx,k,lx,ly,lid,line){ctx.save();ctx.translate(0,286);ctx.scale(1,k);ctx.translate(0,-286);
+ ctx.beginPath();ctx.ellipse(cx,286,11,9,0,0,TAU);ctx.fillStyle='#fff';ctx.fill();ctx.save();ctx.clip();
+ const ix=cx+lx,iy=286+ly,g=ctx.createRadialGradient(ix-2,iy-2,0,ix,iy,6);g.addColorStop(0,'#7fb2e0');g.addColorStop(1,'#2f5f93');
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(ix,iy,6,0,TAU);ctx.fill();ctx.fillStyle='#0d1a26';ctx.beginPath();ctx.arc(ix,iy,3,0,TAU);ctx.fill();
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(ix+2,iy-2,1.6,0,TAU);ctx.fill();ctx.restore();
+ ctx.fillStyle='#efb291';ctx.fill(lid);ctx.strokeStyle='#b9765c';ctx.lineWidth=1.3;ctx.stroke(line);ctx.restore()}
+const prep=d=>{const x=d.ctx;x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,d.c.width,d.c.height);x.setTransform(d.sc,0,0,d.sc,-d.x*d.sc,-d.y*d.sc);return x};
+const st=(el,v)=>{if(el._t!==v){el._t=v;el.style.transform=v}};
+const f2=n=>n.toFixed(2);
+let lastEye='',lastMouth=-1;
+function draw(now){const t=now/1000,s=A;
+ const z=1.012+S(t*.11)*.008,dx=S(t*.31)*3+S(t*.73)*1.4,dy=S(t*.27+1)*2.4,k=cssK*z;
+ st(world,`matrix(${k.toFixed(5)},0,0,${k.toFixed(5)},${f2(innerWidth/2+(dx-200)*k)},${f2(innerHeight/2+(dy-390)*k)})`);
+ if(!ready)return;
+ const br=S(t*1.35);st(layers.body,`translateY(${f2(br*1.6)}px)`);
+ const talk=talkingNow();
+ s.think+=((s.mode==='thinking'?1:0)-s.think)*.05;
+ const rot=S(t*.5)*2+S(t*1.3)*.6+(talk?S(t*3.1)*1.7:0)+s.think*5,nod=talk?Math.abs(S(t*2.6))*2.2:0;
+ st($('head'),`translate(${f2(S(t*.4)*2)}px,${f2(br*2.2+nod-s.think*2)}px) rotate(${f2(rot)}deg)`);
+ if(now>s.nextLook){s.tLook=s.mode==='thinking'?[3.5,-3.5]:(talk||s.mode==='listening')&&Math.random()<.65?[R(-1,1),R(-.5,1)]:[R(-4,4),R(-2,2)];s.nextLook=now+R(900,3200)}
+ s.look[0]+=(s.tLook[0]-s.look[0])*.18;s.look[1]+=(s.tLook[1]-s.look[1])*.18;
+ if(now>s.nextBlink){s.blinkAt=now;s.nextBlink=now+(Math.random()<.2?220:R(2400,5600))}
+ const bp=(now-s.blinkAt)/170,bk=bp>=0&&bp<1?1-S(Math.PI*bp)*.93:1;
+ const ek=`${f2(bk)}|${s.look[0].toFixed(1)}|${s.look[1].toFixed(1)}`;
+ if(ek!==lastEye){lastEye=ek;const x=prep(dyn.eyesC);eye(x,176,bk,s.look[0],s.look[1],lidL,lidLl);eye(x,224,bk,s.look[0],s.look[1],lidR,lidRl)}
+ if(talk){if(now>s.nextSyl){s.tOpen=Math.random()<.14?.06:R(.25,1);s.nextSyl=now+R(65,150)}}else s.tOpen=.04;
+ s.open+=(s.tOpen-s.open)*.32;const o=s.open;
+ if(Math.abs(o-lastMouth)>.004){lastMouth=o;const x=prep(dyn.mouthC);
+  x.fillStyle='#4a1519';x.beginPath();x.ellipse(200,354+o*3,14,2.6+o*11,0,0,TAU);x.fill();
+  if(o>.15){x.save();x.clip();x.fillStyle='#c9545a';x.beginPath();x.ellipse(200,356+o*12,9,2+o*4,0,0,TAU);x.fill();if(o>.3){x.fillStyle='#fff';x.fillRect(190,351.9-8*o,20,2.6)}x.restore()}}
+ st(layers.beard,`translateY(${f2(o*6)}px)`);
+ st(layers.stache,`translateY(${f2(-o*1.2)}px) scaleX(${(1+o*.03).toFixed(4)})`);
+ st(layers.brows,`translateY(${f2(-(talk?o*1.8:0)-s.think*2.5)}px)`);
+ st(layers.pom,`rotate(${f2(S(t*1.1)*7+rot*1.5)}deg)`);
+ s.arm+=(s.tArm-s.arm)*.07;
+ const armOn=s.arm>.005;if(layers.arm._v!==armOn){layers.arm._v=armOn;layers.arm.style.visibility=armOn?'visible':'hidden'}
+ if(armOn)st(layers.arm,`translate(${f2((1-s.arm)*30)}px,${f2((1-s.arm)*340)}px) rotate(${f2(S(t*7)*13*s.arm)}deg)`)}
+const FT=[];let lastF=0,drawAvg=0,hidden=false;PN.frames=FT;
+function loop(now){requestAnimationFrame(loop);if(lastF){FT.push(now-lastF);if(FT.length>300)FT.shift()}lastF=now;
+ const idle=(scr==='setup'||scr==='diag')&&!forceDraw;if(idle!==hidden){hidden=idle;viewEl.style.visibility=idle?'hidden':'visible'}
+ if(idle)return;const t0=performance.now();draw(now);drawAvg=drawAvg*.9+(performance.now()-t0)*.1;PN.drawMs=drawAvg}
+requestAnimationFrame(loop);
+let waveT;function wave(ms){A.tArm=1;clearTimeout(waveT);waveT=setTimeout(()=>A.tArm=0,ms||2600)}
+PN.A=A;
+
+/* ================= CAPACIDADES ================= */
+const cl=window.claude;
+function capsUI(){const li=(st,txt)=>`<li><i class="${st}"></i><span>${txt}</span></li>`;
+ const tOk=tts&&!V.broken.c,dOk=hasSS()&&!V.broken.d;
+ $('caps').innerHTML=[
+  li(caps.s?(sample?'ok':'bad'):'',caps.s?(sample?'Conversa com o Claude pronta.':'A conversa com o Claude não está disponível nesta tela.'):'Conectando o cérebro do Papai Noel...'),
+  li(caps.t?(tOk?'ok':dOk?'no':'bad'):'',caps.t?(tOk?'Vozes do Claude disponíveis.':dOk?'Vozes do Claude indisponíveis aqui; usando a voz do aparelho.':'Nenhuma voz funcionou; as legendas serão ligadas.'):'Procurando vozes...'),
+  li(caps.d?(dict?'ok':'no'):'',caps.d?(dict?'Microfone disponível: a criança toca e fala.':'Microfone direto indisponível aqui. Use o microfone do teclado do celular, ou digite.'):'Verificando microfone...')
+ ].join('');$('testMic').hidden=!dict;$('micCard').hidden=!dict}
+const withT=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(null),ms))]);
+function loadCaps(){
+ if(!cl||!cl.use){caps.s=caps.t=caps.d=1;log('window.claude ausente');capsUI();fillVoices();return}
+ const t0=performance.now();
+ withT(cl.use('sample'),70000).then(x=>{sample=x;log('sample: '+(x?'ok':'nulo')+' em '+Math.round(performance.now()-t0)+' ms')}).catch(e=>log('sample erro '+e)).finally(()=>{caps.s=1;capsUI()});
+ withT(cl.use('tts'),70000).then(x=>{tts=x;log('tts: '+(x?'ok':'nulo'));if(x){try{x.onState(({state,reason})=>{ttsState=state;if(reason&&state==='idle')log('tts parou: '+reason)});x.onLine&&x.onLine(({id})=>{if(id&&V.lines[id])showLeg(V.lines[id])})}catch(e){log('tts onState erro '+e.message)}}})
+  .catch(e=>log('tts erro '+e)).finally(()=>{caps.t=1;capsUI();fillVoices()});
+ withT(cl.use('dictation'),70000).then(x=>{dict=x;log('dictation: '+(x?'ok':'nulo'));if(x)setupDict()}).catch(e=>log('dictation erro '+e)).finally(()=>{caps.d=1;capsUI()});
+}
+
+/* ================= CONFIGURAÇÕES ================= */
+const F=['nome','idade','familia','detalhes','missao','voz','ritmo','legendas'];
+function readCfg(){const c={};F.forEach(k=>{const e=$(k);c[k]=e.type==='checkbox'?e.checked:e.value});c.voiceChosen=voiceChosen;return c}
+let savedVoice=null;
+function applyCfg(c){if(!c)return;F.forEach(k=>{if(c[k]==null||k==='voz')return;const e=$(k);if(e.type==='checkbox')e.checked=!!c[k];else e.value=c[k]});
+ if(c.voiceChosen&&c.voz){savedVoice=c.voz;voiceChosen=true}$('ritmoV').textContent=String($('ritmo').value).replace('.',',')}
+function save(){try{localStorage.setItem('pn-cfg2',JSON.stringify(readCfg()))}catch(e){}}
+const hot=self.claude&&self.claude.hot;
+const boot=d=>{let c=d&&d.cfg;if(!c){try{c=JSON.parse(localStorage.getItem('pn-cfg2')||'null')||JSON.parse(localStorage.getItem('pn-cfg')||'null')}catch(e){}}applyCfg(c);fillVoices();loadCaps()};
+if(hot&&hot.ready)hot.ready(boot);else boot(hot&&hot.data||{});
+hot&&hot.snapshot&&hot.snapshot(()=>({cfg:readCfg()}));
+document.addEventListener('input',e=>{if(e.target.closest('#setup')){if(e.target.id==='ritmo')$('ritmoV').textContent=String(e.target.value).replace('.',',');save()}});
+const nomeC=()=>$('nome').value.trim()||'a criança';
+const presets=[
+ ['Pedido de presente','Papai Noel, conversa com {n} e tenta descobrir o que quer ganhar de aniversário. Pergunte detalhes (cor, tamanho, personagem) e repita o pedido no final para confirmar.'],
+ ['Comer direitinho','Papai Noel, {n} não está comendo direito e combinamos que você só traria presente se comesse. Explique com carinho que comida dá força e energia para crescer e faça um combinado de comer o almoço e a janta, inclusive os legumes.'],
+ ['Respeitar papai e mamãe','Papai Noel, {n} não está respeitando o papai e a mamãe. Converse sobre ouvir os pais, falar com educação e ajudar em casa, e peça um combinado concreto.'],
+ ['Dormir na hora','Papai Noel, {n} não quer ir dormir. Explique que dormir cedo deixa forte e feliz e combine de ir para a cama na hora, sem birra.'],
+ ['Escovar os dentes','Papai Noel, {n} reclama para escovar os dentes. Incentive escovar de manhã e à noite, de um jeito divertido.'],
+ ['Arrumar os brinquedos','Papai Noel, combine com {n} de guardar os brinquedos depois de brincar, como os duendes fazem na oficina.'],
+ ['Só bater papo','Bate-papo livre e divertido de Natal: conte da oficina, das renas e da Mamãe Noel, pergunte como foi o ano e elogie.']];
+$('chips').innerHTML=presets.map((p,i)=>`<button type="button" class="chip" data-i="${i}">${p[0]}</button>`).join('');
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const m=$('missao');const txt=presets[b.dataset.i][1].replace(/\{n\}/g,nomeC());m.value=m.value.trim()?m.value.trim()+'\n'+txt:txt;save()});
+
+/* ================= VOZES ================= */
+function fillVoices(){const sel=$('voz');const cur=voiceChosen?(savedVoice||sel.value):null;const o=[];
+ if(tts&&!V.broken.c)[['buttery','Buttery'],['rounded','Rounded'],['airy','Airy'],['glassy','Glassy']].forEach(([v,l])=>o.push([`c:${v}`,`Voz do Claude: ${l}`]));
+ if(hasSS()&&!V.broken.d){try{devVoices=speechSynthesis.getVoices().filter(v=>/^pt/i.test(v.lang))}catch(e){devVoices=[]}
+  o.push(['d:auto','Voz do aparelho (grave, automática)']);devVoices.forEach((v,i)=>o.push([`d:${i}`,`Aparelho: ${v.name} (${v.lang})`]))}
+ o.push(['n:','Sem voz (só legendas)']);
+ sel.innerHTML='';o.forEach(([v,l])=>{const op=document.createElement('option');op.value=v;op.textContent=l;sel.appendChild(op)});
+ if(cur&&o.some(x=>x[0]===cur))sel.value=cur;else sel.value=o[0][0]}
+if(hasSS())try{speechSynthesis.addEventListener('voiceschanged',fillVoices)}catch(e){}
+$('voz').addEventListener('change',()=>{voiceChosen=true;savedVoice=$('voz').value;save()});
+function pickDevVoice(){const v=$('voz').value;if(v.startsWith('d:')&&v!=='d:auto')return devVoices[+v.slice(2)]||null;
+ const pt=devVoices.filter(x=>/pt[-_]BR/i.test(x.lang));const pool=pt.length?pt:devVoices;
+ return pool.find(x=>/felipe|daniel|ricardo|ant[oô]nio|male|mascul|homem|thiago|fabio|reed|eddy|rocko/i.test(x.name))||pool[0]||null}
+
+/* ================= MOTOR DE FALA ================= */
+function engine(){const v=$('voz').value;let e=v.startsWith('c:')?'c':v.startsWith('d:')?'d':'n';
+ if(e==='c'&&(!tts||V.broken.c))e=hasSS()&&!V.broken.d?'d':'n';
+ if(e==='d'&&(!hasSS()||V.broken.d))e=tts&&!V.broken.c?'c':'n';return e}
+PN.engine=engine;
+function talkingNow(){return ttsState==='speaking'||V.dev>0||performance.now()<V.simUntil}
+function unlock(){actx();try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+ if(hasSS()&&!V.unlocked){try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);V.unlocked=true}catch(e){log('desbloqueio da voz falhou '+e.message)}}}
+function showLeg(t,force){const l=$('leg');l.textContent=t;l.classList.toggle('on',force||$('legendas').checked||engine()==='n')}
+function say(text,eng){text=String(text||'').trim();if(!text)return;const g=V.gen;V.pending++;eng=eng||engine();const rate=+$('ritmo').value;
+ const fin=()=>{if(g!==V.gen)return;V.pending=Math.max(0,V.pending-1);if(!V.pending){const f=V.done;V.done=null;if(f)setTimeout(f,250)}};
+ const reroute=()=>{if(g!==V.gen)return;V.pending=Math.max(0,V.pending-1);say(text)};
+ if(eng==='c'){const vo=$('voz').value.startsWith('c:')?$('voz').value.slice(2):'buttery';const id='l'+(V.lid++);V.lines[id]=text;
+  const first=V.cq===0;V.cq++;let p;
+  try{p=first?tts.speak(text,{voice:vo,rate,language:'pt-BR'}):tts.add([{text,voice:vo,rate,language:'pt-BR',id}])}catch(e){p=Promise.reject(e)}
+  if(first)showLeg(text);
+  Promise.resolve(p).then(()=>{if(g!==V.gen)return;V.cq=Math.max(0,V.cq-1);V.stat='c-ok';V.fails=0;fin()},e=>{if(g!==V.gen)return;V.cq=Math.max(0,V.cq-1);
+   const code=(e&&(e.code||e.name||e.message))||'erro';log('voz do Claude falhou: '+code);
+   if(code==='viewer_stopped'||code==='busy'){fin();return}
+   if(/gesture|activation/i.test(code)){V.needTap.push(text);V.stat='c-tap';showTap();return}
+   V.stat='c-fail:'+code;
+   if(code==='rate_limited'){V.pending=Math.max(0,V.pending-1);say(text,'n');return}
+   V.fails++;if(/not_granted|unavailable|unsupported/.test(code)||V.fails>=2){V.broken.c=true;capsUI();fillVoices();reroute();return}
+   V.pending=Math.max(0,V.pending-1);say(text,hasSS()&&!V.broken.d?'d':'n')});
+ }else if(eng==='d'){const u=new SpeechSynthesisUtterance(text);u.lang='pt-BR';const vv=pickDevVoice();if(vv)u.voice=vv;u.pitch=.55;u.rate=Math.max(.5,rate*.92);u.volume=1;
+  const item={u,text,started:false};const firstInQ=V.dq.length===0;V.dq.push(item);
+  u.onstart=()=>{if(u._dead)return;item.started=true;V.dev++;V.stat='d-ok';showLeg(text)};
+  const end=err=>{if(u._dead)return;u._dead=true;if(item.started)V.dev=Math.max(0,V.dev-1);V.dq=V.dq.filter(x=>x!==item);if(err)log('voz do aparelho erro: '+err);
+   if(err&&!item.started&&!/interrupted|canceled/.test(err)&&g===V.gen){V.broken.d=true;V.stat='d-fail:'+err;capsUI();fillVoices();reroute();return}fin()};
+  u.onend=()=>end();u.onerror=e=>end((e&&e.error)||'erro');
+  const go=()=>{if(u._dead)return;try{speechSynthesis.resume();speechSynthesis.speak(u)}catch(e){end('exceção '+e.message)}};
+  const w=170-(Date.now()-V.lastCancel);w>0?setTimeout(go,w):go();
+  if(firstInQ)setTimeout(()=>{if(g!==V.gen||item.started||u._dead)return;
+   log('voz do aparelho não começou a falar');V.broken.d=true;V.stat='d-fail:silêncio';const texts=V.dq.map(x=>{x.u._dead=true;return x.text});
+   V.pending=Math.max(0,V.pending-texts.length);V.dq=[];try{speechSynthesis.cancel()}catch(e){}capsUI();fillVoices();texts.forEach(t=>say(t))},3500);
+ }else{const now=performance.now(),ms=Math.max(1100,text.split(/\s+/).length*330)/rate,st=Math.max(now,V.simUntil);V.simUntil=st+ms;
+  setTimeout(()=>{if(g===V.gen)showLeg(text,true)},st-now);setTimeout(fin,V.simUntil-now)}}
+function whenDone(f){if(!V.pending)setTimeout(f,250);else V.done=f}
+function showTap(){$('tapSom').classList.add('on')}
+function hideTap(){$('tapSom').classList.remove('on')}
+$('tapBtn').addEventListener('click',()=>{hideTap();unlock();const texts=V.needTap.splice(0);V.pending=Math.max(0,V.pending-texts.length);
+ if(!texts.length){if(!V.pending&&V.done){const f=V.done;V.done=null;setTimeout(f,100)}return}texts.forEach(t=>say(t))});
+function hush(){const had=V.cq>0||ttsState!=='idle';V.gen++;V.pending=0;V.done=null;V.cq=0;V.needTap=[];hideTap();V.dev=0;V.dq.forEach(x=>x.u._dead=true);V.dq=[];V.simUntil=0;
+ if(tts&&had){try{tts.stop()}catch(e){}}
+ if(hasSS()){try{if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel();V.lastCancel=Date.now()}}catch(e){}}}
+Object.assign(PN,{say,hush,whenDone,talkingNow});
+$('testVoz').addEventListener('click',()=>{hush();unlock();V.stat='';const e=engine();const st=$('vozStatus');st.style.color='#132119';st.textContent='Testando a voz...';
+ let doneFlag=false;const to=setTimeout(()=>{if(!doneFlag){st.style.color='#b45309';st.textContent='A voz não respondeu em 15 segundos. Rode o Diagnóstico e me mande o relatório.'}},15000);
+ say('Ho, ho, ho! Olá, aqui é o Papai Noel, falando lá do Polo Norte!');
+ whenDone(()=>{doneFlag=true;clearTimeout(to);const s=V.stat;
+  if(s==='c-ok'){st.style.color='#15803d';st.textContent='A voz do Claude falou. Se não ouviu, confira o volume.'}
+  else if(s==='c-tap'){st.style.color='#b45309';st.textContent='A voz pediu um toque na tela.'}
+  else if(s==='d-ok'){st.style.color='#15803d';st.textContent=(e==='c'?'A voz do Claude falhou; ':'')+'a voz do aparelho falou. Se não ouviu, confira o volume e o modo silencioso.'}
+  else{st.style.color='#b91c1c';st.textContent='Nenhuma voz funcionou neste aparelho. O Papai Noel vai falar com legendas. Rode o Diagnóstico.'}})});
+
+/* ================= SONS ================= */
+let ac=null,ringing=false,ringT;
+function actx(){try{if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(C)ac=new C()}if(ac&&ac.state!=='running')ac.resume()}catch(e){log('áudio erro '+e.message)}return ac}
+function bell(f,at,d,g){const c=ac;if(!c)return;const o=c.createOscillator(),o2=c.createOscillator(),gn=c.createGain(),g2=c.createGain();o.type='sine';o2.type='triangle';o.frequency.value=f;o2.frequency.value=f*2;g2.gain.value=.25;
+ o.connect(gn);o2.connect(g2);g2.connect(gn);gn.connect(c.destination);gn.gain.setValueAtTime(0,at);gn.gain.linearRampToValueAtTime(g||.22,at+.01);gn.gain.exponentialRampToValueAtTime(.001,at+d);o.start(at);o2.start(at);o.stop(at+d);o2.stop(at+d)}
+function ringOnce(){if(!ringing||!ac)return;const n=[[659,1],[659,1],[659,2],[659,1],[659,1],[659,2],[659,1],[784,1],[523,1.5],[587,.5],[659,3]];let t=ac.currentTime+.05;
+ n.forEach(([f,b])=>{bell(f,t,.7);t+=b*.2});ringT=setTimeout(ringOnce,(t-ac.currentTime)*1000+1300);try{navigator.vibrate&&navigator.vibrate([300,200,300])}catch(e){}}
+function startRing(){actx();ringing=true;ringOnce()}
+function stopRing(){ringing=false;clearTimeout(ringT)}
+function blip(up){if(!actx())return;const t=ac.currentTime;up?(bell(880,t,.25,.15),bell(1175,t+.12,.35,.15)):(bell(620,t,.25,.15),bell(440,t+.18,.4,.15))}
+
+/* ================= CONVERSA ================= */
+let msgs=[],busy=false,endAfter=false,pendingInstr=null,abortC=null,greetP=null,callOn=false;PN.state=()=>({msgs,busy,endAfter,pendingInstr,callOn,scr,mode:A.mode});
+function setMode(m){A.mode=m;$('think').classList.toggle('on',m==='thinking');$('enviar').disabled=busy;refreshMic()}
+async function santa(content){
+ if(!sample){say('Ho, ho, ho! A ligação do Polo Norte está chiando. Peça para o papai ou a mamãe me ligarem de novo!');whenDone(()=>{if(callOn)setMode('listening')});return}
+ busy=true;msgs.push({role:'user',content});setMode('thinking');
+ const split=makeSplitter(s=>{if(A.mode==='thinking')setMode('speaking');say(s)});let full='';abortC=new AbortController();const t0=performance.now();
+ try{const r=await sample(msgs,{modelTier:'quick',cache:false,signal:abortC.signal,onText:({text})=>{if(isThinking(text))return;full=text;split(text,false)}});
+  full=(r&&r.text)||full;split(full,true);msgs.push({role:'assistant',content:cleanText(full,true).trim()||'Ho, ho, ho!'});if(/\[FIM\]/.test(full))endAfter=true;
+  log('resposta em '+Math.round(performance.now()-t0)+' ms')}
+ catch(e){msgs.pop();busy=false;if((e&&e.name==='AbortError')||!callOn){setMode(A.mode);return}
+  const code=e&&(e.code||e.message);log('conversa falhou: '+code);
+  say(code==='rate_limited'?'Ho, ho, ho! As renas estão fazendo uma bagunça aqui na antena. Espera um pouquinho e fala de novo comigo?':'Ho, ho, ho! A ligação do Polo Norte falhou um pouquinho. Pode repetir, meu pequeno?')}
+ busy=false;if(A.mode==='thinking')setMode('speaking');else setMode(A.mode);
+ whenDone(()=>{if(!callOn)return;if(endAfter){wave(2400);setTimeout(hangup,1600)}else setMode('listening')})}
+function childSays(t){t=String(t||'').trim();if(!t||!callOn||busy)return false;hush();$('ouvido').textContent='';
+ const c=childMsg(nomeC(),t,pendingInstr);pendingInstr=null;santa(c);return true}
+PN.childSays=childSays;
+
+let t0=0,tick;
+const show=id=>{scr=id;['setup','diag','ring','call','ended'].forEach(s=>$(s).classList.toggle('on',s===id))};
+$('iniciar').addEventListener('click',async()=>{unlock();save();const b=$('iniciar');
+ if(!$('nome').value.trim()){$('nome').focus();return}
+ b.disabled=true;b.textContent='Preparando o Polo Norte...';
+ msgs=[];endAfter=false;pendingInstr=null;greetP=null;
+ if(sample){
+  try{await withT(sample('Responda apenas: ok',{modelTier:'quick',cache:false}),25000)}catch(e){log('aquecimento falhou: '+(e&&(e.code||e.message)))}
+  msgs.push({role:'user',content:brief(readCfg())+opening(nomeC())});
+  greetP=sample(msgs,{modelTier:'quick',cache:false}).then(r=>r&&r.text).catch(e=>{log('saudação falhou: '+(e&&(e.code||e.message)));return null})}
+ b.disabled=false;b.textContent='Iniciar ligação';A.mode='idle';show('ring');startRing()});
+$('recusar').addEventListener('click',()=>{stopRing();blip(false);show('setup')});
+$('atender').addEventListener('click',async()=>{stopRing();hush();unlock();blip(true);
+ try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
+ show('call');callOn=true;t0=Date.now();clearInterval(tick);tick=setInterval(()=>{$('timer').textContent=fmt(Date.now()-t0)},500);$('timer').textContent='00:00';
+ setMode('speaking');wave(3200);say('Ho, ho, ho!');
+ const g=greetP?await withT(greetP,30000):null;if(!callOn)return;
+ if(g){makeSplitter(s=>say(s))(g,true);msgs.push({role:'assistant',content:cleanText(g,true).trim()})}
+ else{const n=$('nome').value.trim();const fb=`Alô, alô! ${n?n+', ':''}que alegria falar com você! Como você está?`;say(fb);
+  msgs=sample?[{role:'user',content:brief(readCfg())+'\n\nA ligação começou.'},{role:'assistant',content:fb}]:[]}
+ whenDone(()=>{if(callOn&&!busy)setMode('listening')})});
+function hangup(){if(!callOn)return;callOn=false;try{abortC&&abortC.abort()}catch(e){}hush();if(dictOn){try{dict.stop()}catch(e){}dictOn=false}
+ clearInterval(tick);blip(false);$('dur').textContent='Duração '+fmt(Date.now()-t0);$('secret').classList.remove('on');A.tArm=0;A.mode='idle';busy=false;show('ended')}
+PN.hangup=hangup;
+$('desligar').addEventListener('click',hangup);
+$('denovo').addEventListener('click',()=>{show('setup');$('iniciar').click()});
+$('voltar').addEventListener('click',()=>show('setup'));
+$('fala').addEventListener('submit',e=>{e.preventDefault();const i=$('falaTxt');if(childSays(i.value)){i.value='';i.blur()}});
+$('falaTxt').addEventListener('focus',()=>{if(talkingNow())hush()});
+
+/* ================= MICROFONE ================= */
+let dictOn=false,dBuf='',dPart='',dictTarget='call';
+function refreshMic(){const m=$('mic');m.hidden=!dict;$('micLbl').hidden=!dict;if(!dict)return;
+ m.classList.toggle('live',dictOn);$('micLbl').textContent=dictOn?'Toque quando terminar':busy?'Papai Noel está pensando...':'Toque para falar';$('falaTxt').placeholder='Ou escreva aqui'}
+function finishDict(){const t=(dBuf+' '+dPart).trim();dBuf='';dPart='';if(!t)return;if(dictTarget==='diag'){$('micOut').textContent='Entendi: "'+t+'"';diagMic=t}else childSays(t)}
+let diagMic='';
+function setupDict(){try{dict.onPartial(({text})=>{dPart=text;const v=(dBuf+' '+text).trim();if(dictTarget==='diag')$('micOut').textContent=v;else $('ouvido').textContent=v});
+ dict.onFinal(({text})=>{dBuf=(dBuf+' '+text).trim();dPart='';if(dictTarget==='diag')$('micOut').textContent=dBuf;else $('ouvido').textContent=dBuf});
+ dict.onState(({state,reason})=>{if(state==='listening'){dictOn=true;if(dictTarget==='call')setMode('listening')}else if(state==='idle'&&dictOn){dictOn=false;log('microfone parou: '+(reason||''));setTimeout(finishDict,350)}refreshMic()})}catch(e){log('dictation erro '+e.message)}
+ refreshMic();capsUI()}
+$('mic').addEventListener('click',()=>{if(!dict)return;dictTarget='call';
+ if(dictOn){dict.stop().then(()=>{dictOn=false;finishDict();refreshMic()}).catch(()=>{dictOn=false;finishDict();refreshMic()});return}
+ if(busy)return;hush();dBuf='';dPart='';
+ dict.start().catch(e=>{dictOn=false;log('microfone recusado: '+(e&&e.code));if(e&&e.code==='not_granted'){dict=null;capsUI()}refreshMic()});
+ dictOn=true;refreshMic()});
+$('testMic').addEventListener('click',()=>{if(!dict)return;dictTarget='diag';dict.start().then(()=>setTimeout(()=>dict.stop().catch(()=>{}),1500)).catch(e=>log('microfone: '+(e&&e.code)));$('testMic').textContent='Microfone liberado'});
+
+/* ================= PAINEL SECRETO ================= */
+$('dots').addEventListener('click',()=>{$('secret').classList.add('on');$('secInfo').textContent=pendingInstr?'Guardada para a próxima resposta: '+pendingInstr:'';setTimeout(()=>$('instr').focus(),50)});
+$('fecharSec').addEventListener('click',()=>$('secret').classList.remove('on'));
+$('secret').addEventListener('click',e=>{if(e.target.id==='secret')$('secret').classList.remove('on')});
+function instrNow(text){$('secret').classList.remove('on');if(!callOn)return;if(busy){pendingInstr=pendingInstr?pendingInstr+' '+text:text;return}
+ hush();santa(`[INSTRUÇÃO DOS PAIS] ${text}\nPuxe esse assunto agora com a criança, de forma natural.`)}
+$('instrAgora').addEventListener('click',()=>{const v=$('instr').value.trim();if(!v)return;$('instr').value='';instrNow(v)});
+$('instrDepois').addEventListener('click',()=>{const v=$('instr').value.trim();if(!v)return;$('instr').value='';pendingInstr=pendingInstr?pendingInstr+' '+v:v;$('secret').classList.remove('on')});
+$('despedir').addEventListener('click',()=>{instrNow('Despeça-se agora com muito carinho, deseje um feliz Natal e escreva [FIM] no final.')});
+
+/* ================= DIAGNÓSTICO ================= */
+const results=[];
+function renderDiag(){$('dlist').innerHTML=results.map(r=>{const tag={ok:'OK',warn:'AVISO',fail:'FALHA',run:'...'}[r.st]||'';const e=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+ return `<li><span class="tag ${r.st}">${tag}</span><div><b>${e(r.name)}</b><span class="inf">${e(r.info||'')}</span></div></li>`}).join('');
+ const env=`Aparelho: ${navigator.userAgent}\nTela: ${innerWidth}x${innerHeight} @${window.devicePixelRatio}\nMotor de voz: ${engine()} (voz escolhida ${$('voz').value})`;
+ $('drep').value=env+'\n\n'+results.map(r=>`[${({ok:'OK',warn:'AVISO',fail:'FALHA',run:'...'})[r.st]}] ${r.name}: ${r.info||''}`).join('\n')+'\n\nRegistro:\n'+LOG.slice(-40).join('\n')}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function runTest(name,fn){const r={name,st:'run',info:''};results.push(r);renderDiag();try{const o=await fn();r.st=o.st;r.info=o.info}catch(e){r.st='fail';r.info='erro: '+((e&&(e.code||e.message))||e)}renderDiag()}
+async function measureFps(ms){forceDraw=true;FT.length=0;await sleep(ms);forceDraw=false;const f=FT.slice(3);const avg=f.reduce((a,b)=>a+b,0)/Math.max(1,f.length);
+ const s=[...f].sort((a,b)=>a-b);return {fps:1000/avg,p95:s[Math.floor(s.length*.95)]||0,draw:drawAvg}}
+PN.measureFps=measureFps;
+function ttsSpeakTest(){let saw=false;const iv=setInterval(()=>{if(ttsState==='speaking')saw=true},50);const t=performance.now();let p;
+ try{p=tts.speak('Ho, ho, ho! Teste da voz do Papai Noel.',{voice:'buttery',rate:.9,language:'pt-BR'})}catch(e){p=Promise.reject(e)}
+ return withT(Promise.resolve(p).then(()=>'ok'),15000).then(r=>{clearInterval(iv);if(r!=='ok'){if(!saw)V.broken.c=true;return {st:'fail',info:'não terminou em 15 s'+(saw?' (chegou a falar)':' (não começou)')}}
+   V.broken.c=false;V.fails=0;fillVoices();return {st:saw?'ok':'warn',info:`falou por ${Math.round(performance.now()-t)} ms`+(saw?'':' (sem sinal de "falando")')}},
+  e=>{clearInterval(iv);const code=(e&&(e.code||e.message))||String(e);if(!/gesture|activation|viewer_stopped/i.test(code))V.broken.c=true;
+   return {st:'fail',info:'recusou: '+code}})}
+$('rodar').addEventListener('click',async()=>{hush();unlock();const ttsT=tts&&!V.broken.c?ttsSpeakTest():null;const b=$('rodar');b.disabled=true;b.textContent='Testando...';results.length=0;
+ await runTest('Voz do Claude falando',async()=>ttsT?await ttsT:{st:'warn',info:tts?'desligada depois de falhas; recarregue a página':'voz do Claude não é oferecida nesta tela'});
+ await runTest('Lógica da conversa',async()=>{const r=PN.selfTest();const bad=r.filter(x=>!x.ok);return {st:bad.length?'fail':'ok',info:`${r.length-bad.length}/${r.length} verificações`+(bad.length?' — falhou: '+bad.map(x=>x.name).join(', '):'')}});
+ await runTest('Capacidades do Claude nesta tela',async()=>{for(let i=0;i<40&&!(caps.s&&caps.t&&caps.d);i++)await sleep(250);
+  return {st:sample?(tts||hasSS()?'ok':'warn'):'fail',info:`conversa: ${sample?'sim':'não'} · voz do Claude: ${tts?'sim':'não'} · microfone: ${dict?'sim':'não'}`}});
+ await runTest('Desenho do Papai Noel',async()=>{for(let i=0;i<20&&!ready;i++)await sleep(200);return {st:ready&&PN.sprites===Object.keys(SP).length?'ok':ready?'warn':'fail',info:`${PN.sprites||0}/${Object.keys(SP).length} camadas, preparado em ${PN.rastMs||'?'} ms`}});
+ await runTest('Fluidez da animação',async()=>{const m=await measureFps(2500);return {st:m.fps>=50?'ok':m.fps>=30?'warn':'fail',info:`${m.fps.toFixed(0)} quadros por segundo, pior quadro ${m.p95.toFixed(0)} ms, desenho ${m.draw.toFixed(1)} ms`}});
+ await runTest('Som do toque',async()=>{const c=actx();if(!c)return {st:'fail',info:'áudio indisponível'};await sleep(150);bell(659,c.currentTime+.02,.6);bell(784,c.currentTime+.22,.8);
+  return {st:c.state==='running'?'ok':'warn',info:'estado do áudio: '+c.state+(c.state!=='running'?' (no iPhone, tire do silencioso)':'')}});
+ await runTest('Claude responde',async()=>{if(!sample)return {st:'fail',info:'conversa indisponível nesta tela'};const t=performance.now();const r=await withT(sample('Responda apenas com a palavra ok.',{modelTier:'quick',cache:false}),30000);
+  if(!r)return {st:'fail',info:'sem resposta em 30 s'};return {st:/ok/i.test(r.text)?'ok':'warn',info:`"${String(r.text).slice(0,40)}" em ${Math.round(performance.now()-t)} ms`}});
+ await runTest('Papai Noel responde em partes (streaming)',async()=>{if(!sample)return {st:'fail',info:'conversa indisponível'};let ev=0;const parts=[];const sp=makeSplitter(s=>parts.push(s));const t=performance.now();let first=0;
+  const r=await withT(sample([{role:'user',content:brief({nome:'Teste',idade:'5',missao:'descobrir o presente'})+opening('Teste')}],{modelTier:'quick',cache:false,onText:({text})=>{if(isThinking(text))return;if(!first)first=performance.now()-t;ev++;sp(text,false)}}),40000);
+  if(!r)return {st:'fail',info:'sem resposta em 40 s'};sp(r.text,true);const words=cleanText(r.text,true).split(/\s+/).filter(Boolean).length,dirty=/[*\u{1F300}-\u{1FAFF}]/u.test(r.text);
+  return {st:parts.length&&words<=70&&!dirty?'ok':'warn',info:`${parts.length} frases, ${words} palavras, ${ev} atualizações, 1ª em ${Math.round(first)} ms: "${cleanText(r.text,true).slice(0,90)}"`}});
+ await runTest('Voz do aparelho falando',async()=>{if(!hasSS())return {st:'warn',info:'este navegador não tem voz própria'};let vs=[];try{vs=speechSynthesis.getVoices()}catch(e){}
+  const pt=vs.filter(v=>/^pt/i.test(v.lang));return await new Promise(res=>{const u=new SpeechSynthesisUtterance('Ho, ho, ho! Teste da voz do aparelho.');u.lang='pt-BR';const v=pickDevVoice();if(v)u.voice=v;u.pitch=.55;u.rate=.85;
+   let st=false;const t=performance.now();u.onstart=()=>{st=true};u.onend=()=>{V.broken.d=false;res({st:'ok',info:`${vs.length} vozes (${pt.length} em português), usou ${v?v.name:'padrão'}, ${Math.round(performance.now()-t)} ms`})};
+   u.onerror=e=>{V.broken.d=true;res({st:'fail',info:'erro: '+(e&&e.error)+` · ${vs.length} vozes`})};try{speechSynthesis.resume();speechSynthesis.speak(u)}catch(e){res({st:'fail',info:'exceção '+e.message})}
+   setTimeout(()=>{if(!st){V.broken.d=true;res({st:'fail',info:`não começou em 5 s · ${vs.length} vozes (${pt.length} pt)`})}},5000)})});
+ await runTest('Motor de voz da ligação',async()=>{fillVoices();capsUI();const e=engine();return {st:e==='n'?'fail':'ok',info:{c:'voz do Claude',d:'voz do aparelho',n:'só legendas'}[e]+` (${$('voz').value})`}});
+ b.disabled=false;b.textContent='Rodar de novo'});
+$('micTest').addEventListener('click',()=>{if(!dict)return;dictTarget='diag';dBuf='';dPart='';$('micOut').textContent='Ouvindo...';
+ dict.start().then(()=>setTimeout(()=>dict.stop().catch(()=>{}),5000)).catch(e=>{$('micOut').textContent='Microfone recusado: '+(e&&e.code);log('microfone diag: '+(e&&e.code))})});
+$('copiar').addEventListener('click',()=>{renderDiag();const t=$('drep').value;const ok=()=>$('copiado').textContent='Copiado';
+ try{navigator.clipboard.writeText(t).then(ok,()=>{$('drep').select();$('copiado').textContent='Selecionei o texto: copie manualmente'})}catch(e){$('drep').select()}});
+$('abrirDiag').addEventListener('click',()=>{show('diag');renderDiag()});
+$('sairDiag').addEventListener('click',()=>show('setup'));
+PN.show=show;
+}
+</script>
+</body>
+</html>
