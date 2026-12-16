@@ -1,0 +1,17 @@
+/* Base global (dono: Agente T). Cores e fontes da referência: verde-escuro natalino, cartões claros, vermelho de destaque. */
+:root {
+  color-scheme: dark;
+  --red: #d62839;
+  --red2: #a3121f;
+  --green: #0d3a2a;
+  --green2: #14553d;
+  --snow: #fbf8f2;
+  --ink: #132119;
+  --mut: #5d6b63;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --bad: #ef4444;
+}
+* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; }
+body { margin: 0; background: #2a120b; color: #fff; font: 16px/1.5 Nunito, system-ui, sans-serif; }
