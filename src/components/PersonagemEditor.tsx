@@ -3,19 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import { fmtNum } from "@/lib/format";
 import { reduzirFoto } from "@/lib/fotos";
-import { LIMITES, TOM_PADRAO_FOTO, type PersonagemSalvo } from "@/lib/settings";
-import { TOM_MAX, TOM_MIN, VOZ_PADRAO, rotuloVoz } from "@/lib/vozes";
+import { LIMITES, type PersonagemSalvo } from "@/lib/settings";
+import { VELOCIDADE_MAX, VELOCIDADE_MIN, VELOCIDADE_PADRAO_FOTO, VOZES, VOZ_PADRAO_FOTO, rotuloVoz } from "@/lib/vozes";
 import { IconCamera } from "./icons";
 import { testarVoz } from "./integracao";
-import { useFotoUrl, type EstadoVozes } from "./hooks";
+import { useFotoUrl } from "./hooks";
 
 export type Rascunho = Omit<PersonagemSalvo, "id"> & { id: string | null };
 
-export const RASCUNHO_NOVO: Rascunho = { id: null, nome: "", descricao: "", jeito: "", local: "", voz: VOZ_PADRAO, tom: TOM_PADRAO_FOTO };
+export const RASCUNHO_NOVO: Rascunho = { id: null, nome: "", descricao: "", jeito: "", local: "", voz: VOZ_PADRAO_FOTO, velocidade: VELOCIDADE_PADRAO_FOTO };
 
 type Props = {
   inicial: Rascunho;
-  vozes: EstadoVozes;
   codigo: string;
   /** Salva o personagem; `foto` só vem quando uma nova foto foi escolhida. */
   onSalvar: (p: Rascunho, foto: Blob | null) => Promise<void>;
@@ -23,7 +22,7 @@ type Props = {
   onVoltar: () => void;
 };
 
-export function PersonagemEditor({ inicial, vozes, codigo, onSalvar, onExcluir, onVoltar }: Props) {
+export function PersonagemEditor({ inicial, codigo, onSalvar, onExcluir, onVoltar }: Props) {
   const [d, setD] = useState<Rascunho>(inicial);
   const [foto, setFoto] = useState<Blob | null>(null);
   const [previa, setPrevia] = useState<string | null>(null);
@@ -43,7 +42,7 @@ export function PersonagemEditor({ inicial, vozes, codigo, onSalvar, onExcluir, 
 
   const set = <K extends keyof Rascunho>(k: K, v: Rascunho[K]) => setD((x) => ({ ...x, [k]: v }));
   const imagem = previa ?? fotoSalva;
-  const opcoes = vozes.vozes.includes(d.voz) ? vozes.vozes : [d.voz, ...vozes.vozes];
+  const opcoes = VOZES.some((v) => v.id === d.voz) ? VOZES.map((v) => v.id) : [d.voz, ...VOZES.map((v) => v.id)];
 
   async function escolherFoto(arquivo: File | undefined) {
     if (!arquivo) return;
@@ -77,7 +76,7 @@ export function PersonagemEditor({ inicial, vozes, codigo, onSalvar, onExcluir, 
     if (!codigo) return setVozMsg("Digite o código de acesso na área dos pais antes de testar a voz.");
     setVozMsg("Tocando a voz de teste…");
     try {
-      const r = await testarVoz(codigo, d.voz, d.tom, "foto");
+      const r = await testarVoz(codigo, d.voz, d.velocidade, "foto");
       setVozMsg(r.info.charAt(0).toUpperCase() + r.info.slice(1));
     } catch (e) {
       setVozMsg(e instanceof Error && e.message ? e.message : "Não consegui tocar a voz de teste agora.");
@@ -143,10 +142,10 @@ export function PersonagemEditor({ inicial, vozes, codigo, onSalvar, onExcluir, 
               </option>
             ))}
           </select>
-          <label htmlFor="p-tom">
-            Tom da voz: <span>{fmtNum(d.tom)}</span>
+          <label htmlFor="p-velocidade">
+            Velocidade da fala: <span>{fmtNum(d.velocidade)}</span>
           </label>
-          <input id="p-tom" data-testid="p-tom" type="range" min={TOM_MIN} max={TOM_MAX} step={0.01} value={d.tom} onChange={(e) => set("tom", Number(e.target.value))} />
+          <input id="p-velocidade" data-testid="p-velocidade" type="range" min={VELOCIDADE_MIN} max={VELOCIDADE_MAX} step={0.05} value={d.velocidade} onChange={(e) => set("velocidade", Number(e.target.value))} />
           <div className="inl">
             <button type="button" className="btn sec" data-testid="p-testar-voz" onClick={testar}>
               Testar voz

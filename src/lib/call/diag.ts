@@ -1,330 +1,149 @@
 // Diagnóstico (tela "Diagnóstico" e botão "Testar voz"). Funções independentes, cada uma devolvendo
-// { st, info } em português. Chame-as a partir de um toque: o áudio é liberado na primeira linha de cada uma.
-import type { ConversaCfg, LiveEvent } from "@/lib/types";
-import { PCM_RATE } from "@/lib/types";
-import { VOZ_PADRAO } from "@/lib/vozes";
-import { encodeWav, pcm16ToFloat32 } from "@/lib/wav";
-import { createDeviceVoice } from "./device-voice";
-import { AUDIO_CONSTRAINTS, createOutput, liveSupported } from "./engine";
-import { ApiError } from "./ndjson";
-import { base64ToBytes, downsample, rms } from "./pcm";
+// { st, info } em português. Chame-as a partir de um toque: o áudio é criado na primeira linha de cada uma.
+import type { CodigoResposta, ConversaCfg, VozTesteResposta } from "@/lib/types";
+import { AUDIO_CONSTRAINTS, createAudioOut, liveSupported } from "./audio-out";
+import { conectar } from "./index";
+import { ApiError, postJson } from "./link";
+import { responder } from "./protocol";
 import { bell } from "./sounds";
-import { httpTransport, type CallTransport } from "./transport";
 
 export type DiagStatus = "ok" | "warn" | "fail";
 export type DiagResult = { st: DiagStatus; info: string };
 
-type DiagDeps = { transport?: CallTransport };
-
 const CFG_TESTE: ConversaCfg = { crianca: { nome: "Teste" }, missao: "", personagem: { tipo: "papai-noel" } };
-const FRASE_NOEL = "Ho, ho, ho! Olá, aqui é o Papai Noel, falando lá do Polo Norte!";
-const FRASE_FOTO = "Oi! Esta é a minha voz. Gostou?";
+const LIMITE_VOZ_MS = 20_000;
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const ms = (t0: number) => Math.round(performance.now() - t0);
+const s = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+const num = (n: number) => n.toFixed(2).replace(".", ",");
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
-// ---- AudioContext do diagnóstico (um só, criado no primeiro toque) ----
-let shared: AudioContext | null = null;
-
-/** Cria/retoma o contexto de forma síncrona (precisa estar dentro do toque). */
-function diagCtx(): AudioContext | null {
-  try {
-    if (typeof window === "undefined") return null;
-    if (!shared || shared.state === "closed") {
-      const C = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!C) return null;
-      shared = new C();
-    }
-    if (shared.state !== "running") void shared.resume().catch(() => {});
-    return shared;
-  } catch {
-    return null;
-  }
-}
-
-function transportOf(d?: DiagDeps): CallTransport {
-  return d?.transport ?? httpTransport();
-}
-
-// ---- Reprodução com medição ----
-type PlayResult = {
-  replyMs: number | null;
-  audioMs: number | null;
-  chunks: number;
-  peak: number;
-  fallback: boolean;
-  error: string | null;
-  heard: string | null;
-  firstReply: string;
-};
-
-/** Toca os `audio` de um fluxo NDJSON (com o tom) e mede o pico no AnalyserNode. */
-async function playEvents(events: AsyncIterable<LiveEvent>, tom: number, ctx: AudioContext | null): Promise<PlayResult> {
-  const r: PlayResult = { replyMs: null, audioMs: null, chunks: 0, peak: 0, fallback: false, error: null, heard: null, firstReply: "" };
-  const t0 = performance.now();
-  const out = ctx ? createOutput(ctx) : null;
-  let nextStart = 0;
-  const meter = setInterval(() => {
-    if (out) r.peak = Math.max(r.peak, out.level());
-  }, 25);
-  try {
-    for await (const ev of events) {
-      if (ev.t === "heard") r.heard = ev.text;
-      else if (ev.t === "reply" && r.replyMs === null) {
-        r.replyMs = ms(t0);
-        r.firstReply = ev.text;
-      } else if (ev.t === "audio" && ctx && out) {
-        if (r.audioMs === null) r.audioMs = ms(t0);
-        r.chunks++;
-        const samples = pcm16ToFloat32(base64ToBytes(ev.pcm));
-        if (!samples.length) continue;
-        const buf = ctx.createBuffer(1, samples.length, PCM_RATE);
-        buf.copyToChannel(new Float32Array(samples), 0);
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.playbackRate.value = tom;
-        src.connect(out.input);
-        const at = Math.max(ctx.currentTime, nextStart);
-        nextStart = at + buf.duration / tom;
-        src.start(at);
-      } else if (ev.t === "tts-fallback") r.fallback = true;
-      else if (ev.t === "error") r.error = ev.message;
-      else if (ev.t === "end") break;
-    }
-    // Espera o áudio agendado terminar (no máximo 12 s), medindo o volume.
-    if (ctx) {
-      const limit = performance.now() + 12_000;
-      while (ctx.currentTime < nextStart && performance.now() < limit) await sleep(50);
-    }
-  } catch (e) {
-    r.error = errMsg(e, "Erro inesperado.");
-  } finally {
-    clearInterval(meter);
-    await sleep(80);
-    out?.disconnect();
-  }
-  return r;
-}
-
-function speakDevice(text: string, tom: number): Promise<boolean> {
-  const dv = createDeviceVoice();
-  if (!dv.available()) return Promise.resolve(false);
-  return new Promise((res) => {
-    let started = false;
-    dv.speak(text, { tom, onStart: () => (started = true), onEnd: () => res(started) });
-  });
-}
-
-// ---- Testes ----
-
 export async function diagSuporte(): Promise<DiagResult> {
-  diagCtx(); // libera o áudio já no toque, para os testes seguintes
-  if (typeof window === "undefined") return { st: "fail", info: "fora do navegador" };
-  const w = window as unknown as Record<string, unknown>;
-  const itens: [string, boolean][] = [
-    ["HTTPS", !!window.isSecureContext],
-    ["microfone", !!navigator.mediaDevices?.getUserMedia],
-    ["Web Audio", !!(w.AudioContext || w.webkitAudioContext)],
-    ["AudioWorklet", typeof w.AudioWorkletNode !== "undefined"],
-    ["WebAssembly", typeof WebAssembly === "object"],
-    ["voz do aparelho", !!window.speechSynthesis],
-    ["tela acesa", !!(navigator as Navigator & { wakeLock?: unknown }).wakeLock],
-  ];
-  const faltam = itens.filter(([, ok]) => !ok).map(([n]) => n);
-  const info = faltam.length ? `falta: ${faltam.join(", ")}` : "tudo disponível";
-  if (!liveSupported() || !window.isSecureContext) return { st: "fail", info };
-  return { st: faltam.length ? "warn" : "ok", info };
+  const faltando: string[] = [];
+  try {
+    if (typeof RTCPeerConnection === "undefined") faltando.push("WebRTC");
+    if (!navigator.mediaDevices?.getUserMedia) faltando.push("microfone (getUserMedia)");
+    if (!(window.AudioContext ?? (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext)) faltando.push("Web Audio");
+    if (!window.isSecureContext) faltando.push("endereço seguro (https)");
+  } catch {
+    faltando.push("APIs do navegador");
+  }
+  if (faltando.length || !liveSupported()) return { st: "fail", info: `Falta: ${faltando.join(", ") || "suporte a voz"}. Use o Chrome (Android) ou o Safari (iPhone) atualizados.` };
+  return { st: "ok", info: "WebRTC, microfone e Web Audio disponíveis." };
 }
 
-/** Grava por `dur` ms e mede o pico de volume do microfone. */
-export async function diagMicrofone(dur = 3000): Promise<DiagResult> {
-  const ctx = diagCtx();
-  if (!ctx) return { st: "fail", info: "Web Audio indisponível" };
-  if (!navigator.mediaDevices?.getUserMedia) return { st: "fail", info: "este navegador não dá acesso ao microfone" };
-  let stream: MediaStream;
+/** Abre o microfone por `ms` e mede o pico de volume. */
+export async function diagMicrofone(ms: number): Promise<DiagResult> {
+  const out = createAudioOut();
+  let stream: MediaStream | null = null;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
-  } catch (e) {
-    const name = (e as { name?: string } | null)?.name;
-    return { st: "fail", info: name === "NotAllowedError" ? "permissão negada" : `não abriu (${name ?? "erro"})` };
-  }
-  try {
-    const src = ctx.createMediaStreamSource(stream);
+    const ctx = out.ctx;
+    if (!ctx) return { st: "warn", info: "Microfone liberado, mas o áudio do aparelho não abriu para medir o volume." };
     const an = ctx.createAnalyser();
     an.fftSize = 1024;
-    src.connect(an);
-    const buf = new Float32Array(an.fftSize);
-    let peak = 0;
-    const end = performance.now() + dur;
-    while (performance.now() < end) {
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(1024);
+    let pico = 0;
+    const fim = performance.now() + ms;
+    while (performance.now() < fim) {
       an.getFloatTimeDomainData(buf);
-      peak = Math.max(peak, rms(buf));
-      await sleep(40);
+      for (const v of buf) pico = Math.max(pico, Math.abs(v));
+      await new Promise((r) => setTimeout(r, 50));
     }
-    src.disconnect();
-    const label = stream.getAudioTracks()[0]?.label || "microfone";
-    const info = `pico de volume ${peak.toFixed(3)} (${label})`;
-    if (peak >= 0.02) return { st: "ok", info };
-    if (peak > 0.002) return { st: "warn", info: `${info}: muito baixo, fale perto do aparelho` };
-    return { st: "fail", info: `${info}: nenhum som captado` };
+    if (pico > 0.05) return { st: "ok", info: `Pico de volume ${num(pico)} (bom).` };
+    if (pico > 0.01) return { st: "warn", info: `Pico de volume ${num(pico)}: baixo. Fale mais perto do celular.` };
+    return { st: "fail", info: "Não ouvi nada. Confira se o microfone não está no mudo ou ocupado por outro app." };
+  } catch (e) {
+    const name = (e as { name?: string } | null)?.name ?? "";
+    if (name === "NotAllowedError" || name === "SecurityError") return { st: "fail", info: "O microfone está bloqueado para este site. Libere no cadeado ao lado do endereço." };
+    return { st: "fail", info: "Não encontrei um microfone neste aparelho." };
   } finally {
-    stream.getTracks().forEach((t) => t.stop());
+    stream?.getTracks().forEach((t) => t.stop());
+    out.close();
   }
 }
 
-/** Código de acesso (via /api/vozes). */
-export async function diagCodigo(codigo: string, d?: DiagDeps): Promise<DiagResult> {
-  if (!codigo.trim()) return { st: "fail", info: "código de acesso não preenchido" };
-  const t0 = performance.now();
+/** Confere o código no servidor (/api/codigo). Não gasta créditos da OpenAI. */
+export async function diagCodigo(codigo: string): Promise<DiagResult> {
   try {
-    const r = await transportOf(d).vozes(codigo);
-    return { st: "ok", info: `código aceito em ${ms(t0)} ms · ${r.vozes.length} vozes (padrão ${r.padrao})` };
+    const r = await postJson<CodigoResposta>("/api/codigo", { codigo });
+    return { st: "ok", info: `Código aceito${r.simulado ? " (servidor no modo simulado)" : ""}. Modelo de voz: ${r.modelo}.` };
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return { st: "fail", info: "Código de acesso incorreto." };
-    return { st: "fail", info: errMsg(e, "falhou") };
+    return { st: "fail", info: errMsg(e, "O servidor não respondeu.") };
   }
 }
 
-/** /api/sessao com a configuração atual. */
-export async function diagSessao(codigo: string, cfg: ConversaCfg, d?: DiagDeps): Promise<DiagResult> {
+/**
+ * "Testar voz" e "Conexão com a OpenAI": abre uma sessão curtíssima (mesmo modelo e voz da ligação), que só
+ * diz uma frase fixa, e mede o tempo até conectar, até o primeiro som e o volume no AnalyserNode.
+ * Custa uma fração de centavo de dólar por teste.
+ */
+export async function previewVoice(codigo: string, voz: string, velocidade: number, personagem: "papai-noel" | "foto"): Promise<DiagResult> {
+  const audio = createAudioOut(); // síncrono, dentro do toque
+  audio.unlock();
   const t0 = performance.now();
   try {
-    const r = await transportOf(d).sessao({ codigo, cfg });
-    return { st: "ok", info: `sessão aceita em ${ms(t0)} ms · máximo ${r.maxMinutos} min · voz ${r.voz}` };
+    const { link, resposta } = await conectar<VozTesteResposta>("/api/voz-teste", { codigo, voz, velocidade, personagem }, null, audio, (r) => ({
+      cfg: CFG_TESTE,
+      frase: r.frase,
+    }));
+    audio.attach(link.audio);
+    const tConexao = performance.now() - t0;
+    return await new Promise<DiagResult>((resolve) => {
+      let tSom = 0;
+      let pico = 0;
+      let terminou = false;
+      const medir = setInterval(() => (pico = Math.max(pico, audio.level())), 30);
+      const fim = (r: DiagResult) => {
+        if (terminou) return;
+        terminou = true;
+        clearInterval(medir);
+        clearTimeout(limite);
+        link.close();
+        audio.close();
+        resolve(r);
+      };
+      const limite = setTimeout(
+        () => fim(tSom ? { st: "warn", info: `a voz começou em ${s(tSom)}, mas não terminou a tempo.` } : { st: "fail", info: "a voz não chegou em 20 s." }),
+        LIMITE_VOZ_MS,
+      );
+      const base = () => `${resposta.simulado ? "simulador: " : ""}conectou em ${s(tConexao)}, 1º som em ${s(tSom)}`;
+      link.onEvent((ev) => {
+        if (ev.type === "output_audio_buffer.started" && !tSom) tSom = performance.now() - t0;
+        else if (ev.type === "output_audio_buffer.stopped")
+          setTimeout(
+            () =>
+              fim(
+                pico > 0.01
+                  ? { st: tSom < 4000 ? "ok" : "warn", info: `${base()}, volume ${num(pico)}.` }
+                  : { st: "warn", info: `${base()}; o volume não pôde ser medido neste aparelho (a boca do desenho é simulada).` },
+              ),
+            200,
+          );
+        else if (ev.type === "response.done") {
+          const st = (ev.response as { status?: string } | undefined)?.status;
+          if (st === "failed") fim({ st: "fail", info: "a OpenAI não conseguiu gerar a voz agora." });
+        }
+      });
+      link.onStatus(() => fim({ st: "fail", info: "a conexão caiu durante o teste." }));
+      link.send(responder());
+    });
   } catch (e) {
-    if (e instanceof ApiError && e.status === 429) return { st: "warn", info: errMsg(e, "limite de ligações") };
-    return { st: "fail", info: errMsg(e, "falhou") };
+    audio.close();
+    return { st: "fail", info: errMsg(e, "Não consegui testar a voz agora.") };
   }
 }
 
-/** Saudação de teste: tempo até a 1ª frase e o 1º áudio, toca e mede o pico no AnalyserNode. */
-export async function diagProvedor(codigo: string, voz: string, tom: number, d?: DiagDeps): Promise<DiagResult> {
-  const ctx = diagCtx();
-  const tr = transportOf(d);
-  try {
-    const s = await tr.sessao({ codigo, cfg: CFG_TESTE, voz });
-    const r = await playEvents(
-      tr.turno({ action: "abertura", token: s.token, cfg: CFG_TESTE, voz: s.voz || voz, messages: [] }, null),
-      tom,
-      ctx,
-    );
-    if (r.error) return { st: "fail", info: r.error };
-    const tempos = `1ª frase em ${r.replyMs ?? "?"} ms, 1º áudio em ${r.audioMs ?? "?"} ms`;
-    if (r.fallback || !r.chunks)
-      return { st: "warn", info: `${tempos}; a voz do servidor falhou (a ligação usaria a voz do aparelho)` };
-    const info = `${tempos}, ${r.chunks} pedaços, pico de volume ${r.peak.toFixed(3)}`;
-    if (r.peak < 0.01) return { st: "warn", info: `${info}: o áudio não saiu (volume ou modo silencioso?)` };
-    return { st: "ok", info };
-  } catch (e) {
-    return { st: "fail", info: errMsg(e, "falhou") };
-  }
-}
-
-/** Grava 4 s, manda como turno e mostra o que o servidor ouviu. */
-export async function diagTranscricao(codigo: string, d?: DiagDeps): Promise<DiagResult> {
-  const ctx = diagCtx();
-  if (!ctx) return { st: "fail", info: "Web Audio indisponível" };
-  let stream: MediaStream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
-  } catch (e) {
-    return { st: "fail", info: `microfone não abriu (${(e as { name?: string })?.name ?? "erro"})` };
-  }
-  const parts: Float32Array[] = [];
-  try {
-    const src = ctx.createMediaStreamSource(stream);
-    // ScriptProcessor (obsoleto, mas presente no Chrome e no Safari) basta para 4 s de gravação.
-    const proc = ctx.createScriptProcessor(4096, 1, 1);
-    const mute = ctx.createGain();
-    mute.gain.value = 0;
-    proc.onaudioprocess = (ev) => parts.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
-    src.connect(proc);
-    proc.connect(mute);
-    mute.connect(ctx.destination);
-    await sleep(4000);
-    proc.onaudioprocess = null;
-    src.disconnect();
-    proc.disconnect();
-    mute.disconnect();
-  } finally {
-    stream.getTracks().forEach((t) => t.stop());
-  }
-  const total = parts.reduce((s, p) => s + p.length, 0);
-  const all = new Float32Array(total);
-  let o = 0;
-  for (const p of parts) {
-    all.set(p, o);
-    o += p.length;
-  }
-  const wav = encodeWav(downsample(all, ctx.sampleRate, 16000), 16000);
-  const tr = transportOf(d);
-  const ac = new AbortController();
-  const t0 = performance.now();
-  try {
-    const s = await tr.sessao({ codigo, cfg: CFG_TESTE });
-    for await (const ev of tr.turno(
-      { action: "turno", token: s.token, cfg: CFG_TESTE, voz: s.voz || VOZ_PADRAO, messages: [] },
-      wav,
-      ac.signal,
-    )) {
-      if (ev.t === "heard") {
-        ac.abort(); // só a transcrição interessa: não gasta a resposta nem a voz
-        const t = ev.text.trim();
-        if (!t) return { st: "warn", info: `não entendi nada em ${ms(t0)} ms: fale perto do microfone durante os 4 s` };
-        return { st: "ok", info: `ouviu em ${ms(t0)} ms: "${t.slice(0, 80)}"` };
-      }
-      if (ev.t === "error") return { st: "fail", info: ev.message };
-      if (ev.t === "end") break;
-    }
-    return { st: "fail", info: "o servidor não devolveu a transcrição" };
-  } catch (e) {
-    return { st: "fail", info: errMsg(e, "falhou") };
-  } finally {
-    ac.abort();
-  }
-}
-
-/** Estado do áudio e dois toques de sino. */
 export async function diagSino(): Promise<DiagResult> {
-  const ctx = diagCtx();
-  if (!ctx) return { st: "fail", info: "áudio indisponível" };
-  await sleep(150);
-  bell(ctx, 659, ctx.currentTime + 0.02, 0.6);
-  bell(ctx, 784, ctx.currentTime + 0.22, 0.8);
-  await sleep(300);
-  const state = ctx.state as string;
-  return {
-    st: state === "running" ? "ok" : "warn",
-    info: `estado do áudio: ${state}${state !== "running" ? " (no iPhone, tire do modo silencioso e toque de novo)" : ""}`,
-  };
-}
-
-/** Botão "Testar voz": frase fixa do servidor com a voz e o tom escolhidos. */
-export async function previewVoice(
-  codigo: string,
-  voz: string,
-  tom: number,
-  personagem: "papai-noel" | "foto" = "papai-noel",
-  d?: DiagDeps,
-): Promise<DiagResult> {
-  const ctx = diagCtx();
-  createDeviceVoice().unlock();
-  const frase = personagem === "foto" ? FRASE_FOTO : FRASE_NOEL;
-  const r = await playEvents(transportOf(d).vozTeste({ codigo, voz, personagem }), tom, ctx);
-  if (r.error && !r.chunks) {
-    if (/c[oó]digo/i.test(r.error)) return { st: "fail", info: r.error };
-    const ok = await speakDevice(frase, tom);
-    return ok
-      ? { st: "warn", info: `a voz do servidor falhou (${r.error}); falou a voz do aparelho` }
-      : { st: "fail", info: r.error };
+  const out = createAudioOut();
+  try {
+    const ctx = out.ctx;
+    if (!ctx) return { st: "fail", info: "Web Audio indisponível: o toque do telefone não vai soar." };
+    bell(ctx, 880, ctx.currentTime + 0.02, 0.5);
+    await new Promise((r) => setTimeout(r, 600));
+    return ctx.state === "running" ? { st: "ok", info: "AudioContext funcionando (tocou um sino)." } : { st: "warn", info: `AudioContext em "${ctx.state}": toque na tela e tente de novo.` };
+  } finally {
+    out.close();
   }
-  if (r.fallback || !r.chunks) {
-    const ok = await speakDevice(frase, tom);
-    return ok
-      ? { st: "warn", info: "a voz do servidor falhou; falou a voz do aparelho" }
-      : { st: "fail", info: "nenhuma voz funcionou neste aparelho" };
-  }
-  if (r.peak < 0.01) return { st: "warn", info: "a voz chegou, mas não saiu som (volume ou modo silencioso?)" };
-  return { st: "ok", info: `a voz falou (1º áudio em ${r.audioMs} ms). Se não ouviu, confira o volume.` };
 }

@@ -2,14 +2,14 @@ import "server-only";
 
 /**
  * Limite simples em memória (como no Business Result). Na Vercel cada instância tem a própria memória,
- * então é um freio "de boa-fé" para não queimar a cota gratuita, não uma barreira perfeita.
+ * então é um freio "de boa-fé" para não gastar os créditos da OpenAI, não uma barreira perfeita.
  */
 export const LIMITES = {
-  sessao: 20, // ligações por hora por IP
+  sessao: 20, // ligações (e reconexões) por hora por IP
+  sessaoCredencial: 4, // reconexões por ligação
   codigoErrado: 10, // tentativas erradas por hora por IP (recusa antes de comparar)
-  turno: 1200, // turnos por hora por IP
-  turnoCredencial: 400, // turnos por credencial (uma ligação)
-  voz: 60, // /api/vozes e /api/voz-teste por hora por IP
+  codigo: 60, // /api/codigo por hora por IP
+  voz: 30, // /api/voz-teste por hora por IP (cada teste é uma sessão curtinha paga)
   resumo: 20, // resumos por hora por IP
 } as const;
 export type Limite = keyof typeof LIMITES;

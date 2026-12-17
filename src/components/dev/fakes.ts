@@ -65,7 +65,7 @@ export function createFakeCall(opts: CallOptions): FakeCall {
     error: null,
     reconnecting: false,
     greetingReady: false,
-    deviceVoice: false,
+    simulado: true,
     maxMinutos: 10,
     endReason: null,
   };
@@ -177,7 +177,7 @@ export function createFakeCall(opts: CallOptions): FakeCall {
       const t = (Date.now() - ouvindoDesde) / 1000;
       return Math.max(0, 0.06 + 0.05 * Math.sin(t * 9) + 0.03 * Math.sin(t * 23));
     },
-    deviceSpeaking: () => false,
+    simulatedTalk: () => false,
     durationMs() {
       if (!state.startedAt) return 0;
       return (state.endedAt ?? Date.now()) - state.startedAt;

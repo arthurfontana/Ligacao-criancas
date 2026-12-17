@@ -15,14 +15,14 @@ import {
   vozEmUso,
   type Settings,
 } from "@/lib/settings";
-import { SILENCIO_MAX_MS, TOM_MAX, TOM_MIN } from "@/lib/vozes";
+import { VELOCIDADE_MAX, VELOCIDADE_MIN } from "@/lib/vozes";
 
 const memoria = () => {
   const m = new Map<string, string>();
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m };
 };
 
-const foto = { id: "p-1", nome: "Vovó Lúcia", descricao: "A avó do Lucas", jeito: "fala devagar", local: "Casa da vovó", voz: "PT-BR.Louise", tom: 1 };
+const foto = { id: "p-1", nome: "Vovó Lúcia", descricao: "A avó do Lucas", jeito: "fala devagar", local: "Casa da vovó", voz: "marin", velocidade: 1 };
 
 describe("settings: padrões e leitura tolerante", () => {
   it("sem nada guardado, usa os padrões", () => {
@@ -30,12 +30,12 @@ describe("settings: padrões e leitura tolerante", () => {
     expect(parseSettings(undefined)).toEqual(SETTINGS_PADRAO);
     expect(parseSettings("")).toEqual(SETTINGS_PADRAO);
   });
-  it("padrões do plano: tom 0,88, silêncio 1,1 s, interromper ligado, legendas desligadas", () => {
-    expect(SETTINGS_PADRAO.tom).toBe(0.88);
-    expect(SETTINGS_PADRAO.silencioMs).toBe(1100);
+  it("padrões: voz cedar a 0,95, bem paciente, interromper ligado, legendas desligadas", () => {
+    expect(SETTINGS_PADRAO.voz).toBe("cedar");
+    expect(SETTINGS_PADRAO.velocidade).toBe(0.95);
+    expect(SETTINGS_PADRAO.paciencia).toBe("alta");
     expect(SETTINGS_PADRAO.interromper).toBe(true);
     expect(SETTINGS_PADRAO.legendas).toBe(false);
-    expect(SETTINGS_PADRAO.voz).toBe("PT-BR.Diego");
     expect(SETTINGS_PADRAO.personagemId).toBe(SANTA_ID);
   });
   it("JSON quebrado ou de tipo errado não derruba", () => {
@@ -47,16 +47,18 @@ describe("settings: padrões e leitura tolerante", () => {
     }
   });
   it("aceita números como texto e limita faixas", () => {
-    const s = parseSettings(JSON.stringify({ tom: "0,5", silencioMs: 99999, idade: 7 }));
-    expect(s.tom).toBe(TOM_MIN);
-    expect(s.silencioMs).toBe(SILENCIO_MAX_MS);
+    const s = parseSettings(JSON.stringify({ velocidade: "0,5", paciencia: "qualquer", idade: 7 }));
+    expect(s.velocidade).toBe(VELOCIDADE_MIN);
+    expect(s.paciencia).toBe("alta");
     expect(s.idade).toBe("7");
-    expect(parseSettings(JSON.stringify({ tom: 9 })).tom).toBe(TOM_MAX);
-    expect(parseSettings(JSON.stringify({ tom: "0.9" })).tom).toBe(0.9);
+    expect(parseSettings(JSON.stringify({ velocidade: 9 })).velocidade).toBe(VELOCIDADE_MAX);
+    expect(parseSettings(JSON.stringify({ velocidade: "1.1", paciencia: "baixa" }))).toMatchObject({ velocidade: 1.1, paciencia: "baixa" });
   });
-  it("voz inválida volta para a padrão", () => {
-    expect(parseSettings(JSON.stringify({ voz: "qualquer coisa" })).voz).toBe("PT-BR.Diego");
-    expect(parseSettings(JSON.stringify({ voz: "EN-US.Leo" })).voz).toBe("EN-US.Leo");
+  it("voz inválida ou antiga (NVIDIA) volta para a padrão; voz personalizada da OpenAI é aceita", () => {
+    expect(parseSettings(JSON.stringify({ voz: "qualquer coisa" })).voz).toBe("cedar");
+    expect(parseSettings(JSON.stringify({ voz: "PT-BR.Diego", tom: 0.88, silencioMs: 1100 })).voz).toBe("cedar");
+    expect(parseSettings(JSON.stringify({ voz: "ash" })).voz).toBe("ash");
+    expect(parseSettings(JSON.stringify({ voz: "voice_abc123" })).voz).toBe("voice_abc123");
   });
   it("ignora campos desconhecidos e corta textos longos", () => {
     const s = parseSettings(JSON.stringify({ nome: "x".repeat(100), futuro: true }));
@@ -72,8 +74,8 @@ describe("settings: padrões e leitura tolerante", () => {
     );
     expect(s.personagens.map((p) => p.id)).toEqual(["p-1", "p-3"]);
     expect(s.personagemId).toBe(SANTA_ID);
-    expect(s.personagens[1].tom).toBe(1);
-    expect(s.personagens[1].voz).toBe("PT-BR.Diego");
+    expect(s.personagens[1].velocidade).toBe(1);
+    expect(s.personagens[1].voz).toBe("marin");
   });
   it("mantém o personagem selecionado quando ele existe", () => {
     expect(parseSettings(JSON.stringify({ personagemId: "p-1", personagens: [foto] })).personagemId).toBe("p-1");
@@ -123,25 +125,25 @@ describe("settings: o que vai ao servidor", () => {
     expect(cfg.personagem).toEqual({ tipo: "foto", nome: "Vovó Lúcia", descricao: "A avó do Lucas", jeito: "fala devagar", local: "Casa da vovó" });
     const serial = JSON.stringify(cfg);
     expect(serial).not.toContain("p-1");
-    expect(serial).not.toContain("Louise");
+    expect(serial).not.toContain("marin");
     expect(serial).not.toMatch(/blob:|data:/);
   });
   it("jeito e local vazios não são enviados", () => {
     const cfg = paraConversaCfg({ ...SETTINGS_PADRAO, personagens: [{ ...foto, jeito: " ", local: "" }], personagemId: "p-1" });
     expect(cfg.personagem).toEqual({ tipo: "foto", nome: "Vovó Lúcia", descricao: "A avó do Lucas" });
   });
-  it("voz e tom vêm do personagem selecionado", () => {
+  it("voz e velocidade vêm do personagem selecionado", () => {
     const base: Settings = { ...SETTINGS_PADRAO, personagens: [foto] };
-    expect(vozEmUso(base)).toEqual({ voz: "PT-BR.Diego", tom: 0.88 });
-    expect(vozEmUso({ ...base, personagemId: "p-1" })).toEqual({ voz: "PT-BR.Louise", tom: 1 });
-    const o = paraCallOptions({ ...base, personagemId: "p-1", silencioMs: 1500, interromper: false }, "cod");
-    expect(o).toMatchObject({ codigo: "cod", voz: "PT-BR.Louise", tom: 1, silencioMs: 1500, interromper: false });
+    expect(vozEmUso(base)).toEqual({ voz: "cedar", velocidade: 0.95 });
+    expect(vozEmUso({ ...base, personagemId: "p-1" })).toEqual({ voz: "marin", velocidade: 1 });
+    const o = paraCallOptions({ ...base, personagemId: "p-1", paciencia: "media", interromper: false }, "cod");
+    expect(o).toMatchObject({ codigo: "cod", voz: { voz: "marin", velocidade: 1, paciencia: "media", interromper: false } });
   });
   it("comVozEmUso grava no personagem certo", () => {
     const base: Settings = { ...SETTINGS_PADRAO, personagens: [foto] };
-    expect(comVozEmUso(base, { tom: 0.8 }).tom).toBe(0.8);
-    const f = comVozEmUso({ ...base, personagemId: "p-1" }, { voz: "PT-BR.Isabela" });
-    expect(f.personagens[0].voz).toBe("PT-BR.Isabela");
-    expect(f.voz).toBe("PT-BR.Diego");
+    expect(comVozEmUso(base, { velocidade: 0.85 }).velocidade).toBe(0.85);
+    const f = comVozEmUso({ ...base, personagemId: "p-1" }, { voz: "coral" });
+    expect(f.personagens[0].voz).toBe("coral");
+    expect(f.voz).toBe("cedar");
   });
 });

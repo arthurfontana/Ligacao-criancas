@@ -1,14 +1,17 @@
 /**
  * SPEC §9, cenários 1, 2 e 3: atender e ouvir a saudação; a criança fala e o Papai Noel responde sem nenhum toque;
  * a criança interrompe e ele para de falar (barge-in).
- * O microfone falso repete uma fala de criança (~2,9 s) seguida de 6 s de silêncio; o provedor simulado transforma
- * a 1ª fala em "Oi Papai Noel!", a 2ª em "Eu quero um dinossauro verde que ruge." e a 4ª em "Tchau Papai Noel!".
+ * O servidor roda com LIVE_MOCK=1: no lugar da OpenAI, o navegador usa o simulador (src/lib/call/mock-link.ts), que
+ * imita os eventos da Realtime API e gera uma voz sintética. O microfone falso repete uma fala de criança (~2,9 s)
+ * seguida de 6 s de silêncio; o simulador transforma a 1ª fala em "Oi Papai Noel!", a 2ª em
+ * "Eu quero um dinossauro verde que ruge." e a 4ª em "Tchau Papai Noel!".
  */
-import { esperarEstado, estado, expect, falasDe, iniciarEAtender, prepararAreaDosPais, tela, test } from "./helpers";
+import { abrirAjustes, esperarEstado, estado, expect, falasDe, iniciarEAtender, prepararAreaDosPais, tela, test } from "./helpers";
 
 test.describe("conversa por voz", () => {
   test("1. configurar, iniciar, tocar, atender e ouvir a saudação com o nome", async ({ page }) => {
     await prepararAreaDosPais(page);
+    await abrirAjustes(page);
     await page.getByTestId("legendas").check();
     // microfone no mudo: aqui só importa a saudação (a fala da criança é o cenário 2)
     await iniciarEAtender(page, { mudo: true });
@@ -17,17 +20,14 @@ test.describe("conversa por voz", () => {
     await expect(page.getByTestId("local")).toHaveText("Polo Norte");
     await expect(page.getByTestId("timer")).toHaveText(/^\d\d:\d\d$/);
 
-    // A saudação já estava pronta e começa a tocar logo depois do "blip" de atender, com o nome da criança.
-    // (A resposta chega frase a frase: "Ho, ho, ho!" | "Olá, Lucas!" | "Que alegria falar com você." | "Como você está?")
-    const s = await esperarEstado(page, (x) => x.mode === "falando" && x.caption === "Ho, ho, ho!", 5_000, "a 1ª frase da saudação toca");
-    expect(falasDe(s, "assistant")[0]).toBe("Ho, ho, ho! Olá, Lucas! Que alegria falar com você. Como você está?");
+    // Logo depois do "blip" de atender o personagem cumprimenta, com o nome da criança.
+    await esperarEstado(page, (x) => x.mode === "falando", 5_000, "a saudação toca");
     // A voz sai de verdade: o AnalyserNode da saída mede volume.
     await expect.poll(() => page.evaluate(() => window.__ligacao?.call?.outputLevel() ?? 0), { timeout: 3_000, intervals: [10] }).toBeGreaterThan(0.02);
-    // A legenda troca quando cada frase começa a tocar e some quando ele termina.
-    for (const frase of ["Olá, Lucas!", "Que alegria falar com você.", "Como você está?"]) {
-      await expect(page.getByTestId("legenda")).toHaveText(frase, { timeout: 5_000 });
-    }
-    await esperarEstado(page, (x) => x.mode !== "falando" && x.caption === "", 5_000, "a saudação terminou");
+    // A legenda acompanha o que ele já disse e some quando ele termina.
+    await expect(page.getByTestId("legenda")).toContainText("Olá, Lucas!", { timeout: 5_000 });
+    const s = await esperarEstado(page, (x) => x.mode !== "falando" && x.caption === "", 8_000, "a saudação terminou");
+    expect(falasDe(s, "assistant")[0]).toBe("Ho, ho, ho! Olá, Lucas! Que alegria falar com você. Como você está?");
     await expect(page.getByTestId("legenda")).toHaveCount(0);
     // O tempo corre no cronômetro.
     await expect(page.getByTestId("timer")).not.toHaveText("00:00", { timeout: 3_000 });
@@ -42,14 +42,12 @@ test.describe("conversa por voz", () => {
     await iniciarEAtender(page);
 
     // Daqui em diante, nenhum toque: só o microfone falso.
-    let s = await esperarEstado(page, (x) => falasDe(x, "user").includes("Oi Papai Noel!"), 25_000, "o VAD ouviu a 1ª fala");
+    let s = await esperarEstado(page, (x) => falasDe(x, "user").includes("Oi Papai Noel!"), 25_000, "a OpenAI (simulada) ouviu a 1ª fala");
     s = await esperarEstado(page, (x) => falasDe(x, "assistant").some((t) => t.startsWith("Ho, ho, ho! Que bom ouvir a sua voz, Lucas!")), 10_000, "ele respondeu à 1ª fala");
 
-    s = await esperarEstado(page, (x) => falasDe(x, "user").includes("Eu quero um dinossauro verde que ruge."), 25_000, "o VAD ouviu a 2ª fala");
+    s = await esperarEstado(page, (x) => falasDe(x, "user").includes("Eu quero um dinossauro verde que ruge."), 25_000, "ouviu a 2ª fala");
     s = await esperarEstado(page, (x) => x.pedidos.includes("dinossauro verde que ruge"), 10_000, "anotar_pedido");
     expect(falasDe(s, "assistant").join(" ")).toContain("Um dinossauro verde que ruge! Vou anotar no meu livro.");
-    // as marcas de ferramenta nunca chegam à fala
-    expect(falasDe(s, "assistant").join(" ")).not.toContain("[[");
 
     // 4ª fala: "Tchau Papai Noel!" → encerrar_ligacao → tela de fim, sozinho.
     s = await esperarEstado(page, (x) => x.phase === "encerrada", 50_000, "a ligação termina com a despedida");

@@ -25,8 +25,8 @@ import { PainelSecreto } from "./PainelSecreto";
 import { PersonagemEditor, RASCUNHO_NOVO, type Rascunho } from "./PersonagemEditor";
 import { SetupScreen } from "./SetupScreen";
 import { ToqueScreen } from "./ToqueScreen";
-import { useCallState, useFotoUrl, useVozes } from "./hooks";
-import { criarCall } from "./integracao";
+import { useCallState, useFotoUrl } from "./hooks";
+import { conferirCodigo, criarCall } from "./integracao";
 import { useSettings } from "./useSettings";
 
 export type Tela = "setup" | "personagem" | "diag" | "toque" | "chamada" | "fim";
@@ -62,44 +62,34 @@ export function App() {
   const [codigoSalvo, setCodigoSalvo] = useState("");
   const [rascunho, setRascunho] = useState("");
   const [editandoCodigo, setEditandoCodigo] = useState(true);
-  const [codigoVozes, setCodigoVozes] = useState("");
-  const [tentativaVozes, setTentativaVozes] = useState(0);
+  const [verificando, setVerificando] = useState(false);
   const [statusCodigo, setStatusCodigo] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
-  const vozes = useVozes(codigoVozes, tentativaVozes);
 
   useEffect(() => {
     const c = lerCodigo();
     if (c) {
       setCodigoSalvo(c);
-      setCodigoVozes(c);
       setEditandoCodigo(false);
     }
   }, []);
 
-  // O servidor responde sobre o código (via /api/vozes): guarda o que está certo e reabre o campo se estiver errado.
-  useEffect(() => {
-    if (!codigoVozes) return;
-    if (vozes.origem === "ok" && codigoVozes !== codigoSalvo) {
-      salvarCodigo(codigoVozes);
-      setCodigoSalvo(codigoVozes);
-      setEditandoCodigo(false);
-      setStatusCodigo({ tipo: "ok", texto: "Código aceito e guardado neste aparelho." });
-    } else if (vozes.origem === "codigo") {
-      if (codigoVozes === codigoSalvo) {
-        salvarCodigo("");
-        setCodigoSalvo("");
-      }
-      setEditandoCodigo(true);
-      setStatusCodigo({ tipo: "erro", texto: "Código incorreto. Confira e digite de novo." });
-    }
-  }, [vozes.origem, codigoVozes, codigoSalvo]);
-
-  const verificarCodigo = () => {
+  /** Confere o código no servidor (/api/codigo: não chama a OpenAI) e guarda o que estiver certo. */
+  const verificarCodigo = async () => {
     const c = rascunho.trim();
-    if (!c) return;
+    if (!c || verificando) return;
+    setVerificando(true);
     setStatusCodigo({ tipo: "info", texto: "Verificando…" });
-    setCodigoVozes(c);
-    setTentativaVozes((n) => n + 1);
+    try {
+      const r = await conferirCodigo(c);
+      if (r.r === "ok") {
+        salvarCodigo(c);
+        setCodigoSalvo(c);
+        setEditandoCodigo(false);
+      }
+      setStatusCodigo({ tipo: r.r === "ok" ? "ok" : "erro", texto: r.texto });
+    } finally {
+      setVerificando(false);
+    }
   };
   const trocarCodigo = () => {
     setEditandoCodigo(true);
@@ -141,6 +131,7 @@ export function App() {
     setCall(c);
     setPronta(false);
     setTela("toque");
+    // prepare() pede o microfone (ainda na mão dos pais); o toque só soa depois que ele é liberado
     const preparo = c.prepare();
     c.startRinging();
     preparo.then(
@@ -150,7 +141,6 @@ export function App() {
         if (usado !== codigoSalvo) {
           salvarCodigo(usado);
           setCodigoSalvo(usado);
-          setCodigoVozes(usado);
         }
         setEditandoCodigo(false);
       },
@@ -223,9 +213,9 @@ export function App() {
     if (scene && (fase === "conectado" || fase === "encerrando")) scene.wave();
   }, [scene, fase]);
   useEffect(() => {
-    // a voz do aparelho não tem áudio medível: a cena simula a boca enquanto ela fala
+    // onde o volume da voz não pode ser medido (alguns iPhones), a cena simula a boca enquanto o personagem fala
     if (!scene || !call || (tela !== "chamada" && tela !== "fim")) return;
-    const id = setInterval(() => scene.setSimulatedTalk(call.deviceSpeaking()), 150);
+    const id = setInterval(() => scene.setSimulatedTalk(call.simulatedTalk()), 150);
     return () => {
       clearInterval(id);
       scene.setSimulatedTalk(false);
@@ -253,7 +243,7 @@ export function App() {
   const salvarPersonagem = async (d: Rascunho, foto: Blob | null) => {
     const id = d.id ?? novoIdPersonagem();
     if (foto) await salvarFoto(id, foto);
-    const salvo: PersonagemSalvo = { id, nome: d.nome, descricao: d.descricao, jeito: d.jeito, local: d.local, voz: d.voz, tom: d.tom };
+    const salvo: PersonagemSalvo = { id, nome: d.nome, descricao: d.descricao, jeito: d.jeito, local: d.local, voz: d.voz, velocidade: d.velocidade };
     update((s) => ({
       ...s,
       personagemId: id,
@@ -288,9 +278,9 @@ export function App() {
         <SetupScreen
           settings={settings}
           update={update}
-          vozes={vozes}
           codigoSalvo={codigoSalvo}
           editandoCodigo={editandoCodigo}
+          verificando={verificando}
           rascunho={rascunho}
           statusCodigo={statusCodigo}
           onRascunho={setRascunho}
@@ -308,7 +298,6 @@ export function App() {
         <PersonagemEditor
           key={rascunhoPers.id ?? "novo"}
           inicial={rascunhoPers}
-          vozes={vozes}
           codigo={codigoSalvo || rascunho.trim()}
           onSalvar={salvarPersonagem}
           onExcluir={excluirPersonagem}
@@ -321,7 +310,7 @@ export function App() {
           codigo={codigoSalvo || rascunho.trim()}
           cfg={cfgDiag}
           voz={emUso.voz}
-          tom={emUso.tom}
+          velocidade={emUso.velocidade}
           personagemNome={nome}
           scene={scene}
           ultimaCall={ultimaCall.current}

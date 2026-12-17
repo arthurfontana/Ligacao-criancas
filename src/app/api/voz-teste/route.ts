@@ -1,38 +1,38 @@
+import type { VozTesteResposta } from "@/lib/types";
 import { isVozId } from "@/lib/vozes";
-import { MSG, bad, checarCodigo, configIncompleta, ndjson, readJson } from "@/lib/server/http";
-import { AIError, codigoErro } from "@/lib/server/nvidia";
-import { getProvider } from "@/lib/server/provider";
+import { mockOn } from "@/lib/server/env";
+import { MSG, bad, checarCodigo, configIncompleta, erroOpenAI, mockFlag, ok, readJson } from "@/lib/server/http";
+import { criarChamada } from "@/lib/server/openai";
 import { allow, clientIp } from "@/lib/server/ratelimit";
 import { VozTestePedidoSchema } from "@/lib/server/schemas";
+import { buildPreviewSession } from "@/lib/server/session";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
-/** Frases FIXAS do botão "Testar voz": o navegador nunca escolhe o texto (a rota não vira um TTS aberto). */
-const FRASE_PAPAI_NOEL = "Ho, ho, ho! Olá, aqui é o Papai Noel, falando lá do Polo Norte!";
-const FRASE_FOTO = "Oi! Esta é a minha voz. Gostou?";
-
+/**
+ * "Testar voz" e diagnóstico: uma sessão Realtime curtíssima, que não ouve ninguém e só diz uma frase FIXA
+ * (o navegador nunca escolhe o texto). Mesma voz, mesmo modelo e mesma conexão da ligação de verdade.
+ */
 export async function POST(req: Request) {
   if (configIncompleta()) return bad(MSG.config, 500);
   const parsed = VozTestePedidoSchema.safeParse(await readJson(req));
   if (!parsed.success) return bad(MSG.invalido, 400);
-  const { codigo, voz, personagem } = parsed.data;
+  const { codigo, voz, velocidade, personagem, sdp } = parsed.data;
   if (!isVozId(voz)) return bad(MSG.invalido, 400);
   const erro = await checarCodigo(req, codigo);
   if (erro) return erro;
   if (!allow("voz", clientIp(req))) return bad(MSG.vozLimite, 429);
 
-  const frase = personagem === "foto" ? FRASE_FOTO : FRASE_PAPAI_NOEL;
-  const provider = getProvider(req);
-  return ndjson(
-    async (send, signal) => {
-      for await (const chunk of provider.synthesize(frase, voz, signal)) send({ t: "audio", pcm: Buffer.from(chunk).toString("base64") });
-      if (!signal.aborted) send({ t: "end" });
-    },
-    (e, send) => {
-      console.error("[voz-teste]", codigoErro(e));
-      const semChave = e instanceof AIError && e.code === "IA_SEM_CHAVE";
-      send({ t: "error", stage: "tts", message: semChave ? MSG.semChave : "A voz do servidor não respondeu agora." });
-    },
-  );
+  const { session, frase } = buildPreviewSession(voz, velocidade, personagem);
+  if (mockOn()) {
+    if (mockFlag(req, "sessao-erro")) return bad(MSG.fora, 502);
+    return ok({ sdp: "", simulado: true, frase } satisfies VozTesteResposta);
+  }
+  try {
+    const r = await criarChamada(sdp, session, "voz-teste");
+    return ok({ sdp: r.sdp, simulado: false, frase } satisfies VozTesteResposta);
+  } catch (e) {
+    return erroOpenAI(e, "voz-teste");
+  }
 }

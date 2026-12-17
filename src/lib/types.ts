@@ -1,7 +1,10 @@
 /**
  * Contratos compartilhados entre o servidor e o navegador (sem "server-only": usado dos dois lados).
- * Dono: coordenação. Mudou algo aqui? Avise no relatório: os outros módulos dependem destes nomes.
+ * Arquitetura: o navegador abre um RTCPeerConnection e manda a oferta SDP para /api/sessao; o servidor monta
+ * as instruções do personagem, chama a OpenAI Realtime (POST /v1/realtime/calls) com a chave e devolve a
+ * resposta SDP. Daí em diante áudio e eventos vão direto entre o celular e a OpenAI. A chave nunca sai do servidor.
  */
+import type { Paciencia } from "./vozes";
 
 export type Crianca = {
   nome: string;
@@ -27,77 +30,70 @@ export type PersonagemCfg =
       local?: string;
     };
 
-/** O que o servidor precisa para montar as instruções do personagem. Vai em /api/sessao e em cada /api/turno. */
+/** O que o servidor precisa para montar as instruções do personagem. */
 export type ConversaCfg = { crianca: Crianca; missao: string; personagem: PersonagemCfg };
+
+/** Voz e escuta da ligação. */
+export type VozCfg = {
+  /** "cedar", "marin"... (ver src/lib/vozes.ts) */
+  voz: string;
+  /** 0,8–1,2 (audio.output.speed). */
+  velocidade: number;
+  /** Quanto esperar a criança terminar de falar (semantic_vad). */
+  paciencia: Paciencia;
+  /** A criança pode interromper o personagem (barge-in). */
+  interromper: boolean;
+};
 
 /** Uma fala do histórico. "pais" = instrução dos pais (nunca dita pela criança). */
 export type Fala = { role: "user" | "assistant" | "pais"; content: string };
 
-/**
- * Ações de POST /api/turno:
- * - abertura: o personagem cumprimenta (sem áudio da criança). Pedida enquanto o telefone toca.
- * - turno: áudio da criança (campo "audio", WAV 16 kHz mono 16 bits) → transcrição → resposta → voz.
- * - texto: os pais digitaram pela criança (campo meta.texto) → resposta → voz.
- * - responder: refaz a resposta a partir do histórico; com meta.instrucao vira "fala disso agora" / despedida.
- */
-export type Acao = "abertura" | "turno" | "texto" | "responder";
-
-/** Campo "meta" (JSON em texto) do multipart de POST /api/turno. */
-export type TurnoMeta = {
-  action: Acao;
-  /** Credencial temporária de /api/sessao. */
-  token: string;
+/** POST /api/sessao: começa (com o código) ou retoma (com a credencial) uma ligação. */
+export type SessaoPedido = {
+  /** Código de acesso dos pais (primeira conexão). */
+  codigo?: string;
+  /** Credencial da ligação (reconexão depois de o sinal cair). */
+  token?: string;
   cfg: ConversaCfg;
-  /** Id da voz, ex.: "PT-BR.Diego" (ver src/lib/vozes.ts). */
-  voz: string;
-  /** Histórico (no máximo 80 falas de até 1500 caracteres). */
-  messages: Fala[];
-  /** Instruções dos pais "para as próximas respostas" (até 10, de até 500 caracteres). Entram nas instruções do sistema. */
+  voz: VozCfg;
+  /** Oferta SDP do RTCPeerConnection do navegador. */
+  sdp: string;
+  /** Reconexão: últimas falas, para o personagem continuar de onde parou. */
+  historico?: Fala[];
+  /** Instruções "usar nas próximas respostas" em vigor (reconexão). */
   notas?: string[];
-  /** action "texto": o que foi digitado pela criança. */
-  texto?: string;
-  /** action "responder": instrução dos pais para agir AGORA (o servidor acrescenta como fala "pais" no fim). */
-  instrucao?: string;
 };
 
-export type SessaoPedido = { codigo: string; cfg: ConversaCfg; voz?: string };
 export type SessaoResposta = {
+  /** Resposta SDP da OpenAI. Vazia no simulador. */
+  sdp: string;
+  /** Simulador (LIVE_MOCK=1, nunca em produção): o navegador usa uma conversa de mentirinha. */
+  simulado: boolean;
+  /** Credencial desta ligação (reconexão e resumo). */
   token: string;
   /** Epoch em ms. */
   expiraEm: number;
   maxMinutos: number;
-  /** Voz efetiva (a pedida, se válida; senão SANTA_VOICE). */
-  voz: string;
+  /** Epoch em ms do começo da ligação (a primeira sessão). */
+  inicio: number;
+  modelo: string;
 };
 
-/** POST /api/vozes { codigo } → vozes disponíveis no provedor (também serve para validar o código). */
-export type VozesResposta = { vozes: string[]; padrao: string };
+/** POST /api/codigo { codigo } → confere o código (sem gastar nada na OpenAI). */
+export type CodigoPedido = { codigo: string };
+export type CodigoResposta = { ok: true; simulado: boolean; modelo: string };
 
-/** POST /api/voz-teste { codigo, voz } → NDJSON (audio..., end) de uma frase FIXA de teste. */
-export type VozTestePedido = { codigo: string; voz: string; personagem?: "papai-noel" | "foto" };
+/** POST /api/voz-teste → uma sessão curtíssima que só fala uma frase FIXA (botão "Testar voz" e diagnóstico). */
+export type VozTestePedido = { codigo: string; voz: string; velocidade: number; personagem: "papai-noel" | "foto"; sdp: string };
+export type VozTesteResposta = { sdp: string; simulado: boolean; frase: string };
 
 /** POST /api/resumo → resumo curto para os pais. Nada fica guardado no servidor. */
 export type ResumoPedido = { token: string; cfg: ConversaCfg; messages: Fala[]; pedidos: string[] };
 export type ResumoResposta = { resumo: string };
 
-/** Etapa que falhou num evento de erro. "rede" só o navegador gera. */
-export type Estagio = "asr" | "llm" | "tts" | "auth" | "limite" | "rede";
+/** Nomes das ferramentas que o personagem pode chamar (function calling da Realtime). */
+export const FERRAMENTA_ENCERRAR = "encerrar_ligacao";
+export const FERRAMENTA_PEDIDO = "anotar_pedido";
 
-/**
- * Eventos NDJSON de /api/turno e /api/voz-teste (um JSON por linha). Ordem num turno:
- *   heard? → (reply → audio*)+ → tool* → end      (ou error no lugar do resto)
- * A resposta vem FRASE A FRASE: cada "reply" é uma frase já limpa (sem marcas, emojis ou asteriscos),
- * seguida dos pedaços de áudio dela. O texto completo da resposta é a junção das frases com espaço.
- */
-export type LiveEvent =
-  | { t: "heard"; text: string } // transcrição da fala da criança; "" = não entendeu (o turno acaba sem resposta)
-  | { t: "reply"; text: string } // uma frase da resposta
-  | { t: "audio"; pcm: string } // PCM int16 mono 22050 Hz em base64
-  | { t: "tool"; name: "encerrar_ligacao" }
-  | { t: "tool"; name: "anotar_pedido"; descricao: string }
-  | { t: "tts-fallback" } // a voz do servidor falhou: o navegador fala as frases com a voz do aparelho
-  | { t: "end" }
-  | { t: "error"; message: string; stage: Estagio };
-
-/** Taxa do PCM que o servidor manda (Magpie TTS). */
-export const PCM_RATE = 22050;
+/** Marca das instruções dos pais dentro da conversa (itens de sistema). */
+export const MARCA_PAIS = "[INSTRUÇÃO DOS PAIS]";

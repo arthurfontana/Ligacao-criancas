@@ -2,63 +2,61 @@
 
 Tempo estimado: 10 minutos. Você só precisa do navegador.
 
-## 1. Criar o projeto
+## 1. Criar o projeto (se ainda não existe)
 
-1. Abra <https://vercel.com/new> (entre com a mesma conta do Business Result).
+1. Abra <https://vercel.com/new>.
 2. Em **Import Git Repository**, escolha **`arthurfontana/Ligacao-criancas`**.
    - Se ele não aparecer: **Adjust GitHub App Permissions** → dê acesso a esse repositório → volte.
 3. **Framework Preset**: Next.js (vem sozinho). Não mude Build Command, Output Directory nem Root Directory.
-4. **Ainda não clique em Deploy**: abra **Environment Variables** (passo 2).
 
-## 2. Colar as variáveis
+Se o projeto já existe (da versão com a NVIDIA), só ajuste as variáveis do passo 2 e faça **Redeploy**.
 
-Abra numa outra aba o projeto **Business Result** na Vercel → **Settings** → **Environment Variables**. Copie os valores de lá para cá:
+## 2. Variáveis de ambiente
 
-| Nome (exatamente assim) | Valor | De onde |
+**Settings** → **Environment Variables**:
+
+| Nome (exatamente assim) | Valor | Obrigatória |
 |---|---|---|
-| `NVIDIA_API_KEY` | a chave da NVIDIA | **copie do Business Result** (se estiver marcada como *Sensitive* e não der para ver, gere outra em <https://build.nvidia.com> → seu perfil → **API Keys**) |
-| `APP_ACCESS_CODE` | um código só seu, por exemplo 6 letras/números | **novo** (é o que você digita uma vez no celular). Se preferir usar a senha do Business Result, deixe este vazio e cadastre `APP_PASSWORD` |
-| `APP_PASSWORD` | a senha do Business Result | opcional: **copie do Business Result** (só é usada se `APP_ACCESS_CODE` estiver vazio) |
-| `AUTH_SECRET` | o mesmo do Business Result | opcional: **copie do Business Result** (se não tiver, o app deriva um da chave) |
-| `CALL_MAX_MINUTES` | `10` | novo |
-| `SANTA_VOICE` | `PT-BR.Diego` | novo |
+| `GPT_API_KEY` | a chave da OpenAI (<https://platform.openai.com/api-keys>) | **sim** |
+| `APP_ACCESS_CODE` | um código só seu, por exemplo 6 letras/números (é o que você digita uma vez no celular) | **sim** (ou `APP_PASSWORD`) |
+| `CALL_MAX_MINUTES` | `10` | não |
+| `SANTA_VOICE` | `cedar` | não |
+| `AUTH_SECRET` | qualquer texto longo e aleatório | não (vazio = derivado da chave) |
 
-Marque **Production** e **Preview** em todas.
+Marque **Production** e **Preview** em todas. Os outros ajustes (`SANTA_MODEL`, `SANTA_REASONING`, `OPENAI_TRANSCRIBE_MODEL`, `OPENAI_SUMMARY_MODEL`) estão no `.env.example`; os padrões já são os recomendados.
 
-**Não copie** do Business Result: `NVIDIA_ASR_FUNCTION_ID`, `NVIDIA_TTS_FUNCTION_ID` (lá apontam para o reconhecimento em inglês), `STORAGE_*` e `PROGRESS_STORE` (este app não guarda nada). Nunca cadastre `LIVE_MOCK` na Vercel.
+**Pode apagar** as variáveis da versão antiga: `NVIDIA_API_KEY`, `NVIDIA_*`, e `SANTA_VOICE=PT-BR.Diego` (se ficar, o app ignora e usa `cedar`). Nunca cadastre `LIVE_MOCK` na Vercel.
 
 ## 3. Publicar
 
-1. Clique em **Deploy** e espere terminar (2 a 3 minutos).
+1. **Deploy** (ou, se o projeto já existia: **Deployments** → no último → **⋯** → **Redeploy**). Variável nova só vale num deploy novo.
 2. Anote o endereço, algo como `https://ligacao-criancas.vercel.app`.
-3. Se você mudar uma variável depois, ela só vale num **novo deploy**: **Deployments** → no último → **⋯** → **Redeploy**.
 
 ## 4. Proteger as prévias
 
-**Settings** → **Deployment Protection** → **Vercel Authentication**: deixe em **Standard Protection** (as versões de prévia ficam só para você; a de produção continua aberta, protegida pelo código de acesso).
+**Settings** → **Deployment Protection** → **Vercel Authentication**: deixe em **Standard Protection** (as prévias ficam só para você; a produção continua aberta, protegida pelo código de acesso).
 
-## 5. Instalar no Android (Chrome)
+## 5. Instalar no celular
 
-1. No celular, abra o endereço no **Chrome**.
-2. Menu **⋮** → **Instalar app** (ou **Adicionar à tela inicial**) → **Instalar**. O ícone do Papai Noel aparece na tela inicial e abre em tela cheia.
-3. No iPhone: abra no **Safari** → **Compartilhar** → **Adicionar à Tela de Início**.
+- **Android (Chrome)**: abra o endereço → menu **⋮** → **Instalar app**.
+- **iPhone (Safari)**: abra o endereço → **Compartilhar** → **Adicionar à Tela de Início**.
 
-## 6. Primeira vez no celular (área dos pais)
+## 6. Primeira vez (área dos pais)
 
-1. Digite o **código de acesso** e toque em **Verificar** (fica salvo no aparelho).
-2. Toque em **Liberar microfone** e aceite (assim a criança não vê o pedido do navegador).
-3. Escolha a voz (**Diego** é a masculina em português), ajuste o **Tom da voz** e toque em **Testar voz**.
-4. Toque em **Diagnóstico: testar tudo** → **Rodar todos os testes**. Se algo der **FALHA**, toque em **Copiar relatório** e me mande.
-5. Preencha o nome, a idade, a família e a missão → **Iniciar ligação** → entregue o celular quando tocar.
+1. Digite o **código de acesso** e toque em **Verificar** (não gasta créditos; fica salvo no aparelho).
+2. Abra **Voz e ajustes** → **Testar voz**: o Papai Noel diz uma frase curta (uma fração de centavo).
+3. Preencha o nome e a idade, escolha uma missão → **Ligar agora** → aceite o pedido do microfone → entregue o celular quando tocar.
 
-Durante a ligação, **segure por 1,5 s** os três pontinhos do canto de cima para abrir o painel secreto (transcrição ao vivo e instruções para o Papai Noel).
+Se algo falhar: **Diagnóstico** (no rodapé) → **Rodar todos os testes** → **Copiar relatório** e me mande.
 
 ## Se algo der errado
 
 | Sintoma | O que fazer |
 |---|---|
-| "Configuração incompleta" | falta `NVIDIA_API_KEY` ou o código (`APP_ACCESS_CODE`/`APP_PASSWORD`). Cadastre e faça **Redeploy**. |
-| "Código de acesso incorreto" | confira o código; ele diferencia maiúsculas e minúsculas. |
-| A voz soa como a do celular | a voz da NVIDIA falhou e o app usou a do aparelho. Rode o Diagnóstico; veja em **Logs** da Vercel as linhas `[turno]`/`[riva]`. |
-| O Papai Noel demora | normal: 1 a 3 s por resposta. Se passar de 6 s, rode o Diagnóstico e mande o relatório. |
-| Ele se interrompe sozinho | eco do alto-falante: desligue **Interromper quando a criança fala** ou baixe um pouco o volume. |
+| "Configuração incompleta" | falta `GPT_API_KEY` ou o código (`APP_ACCESS_CODE`/`APP_PASSWORD`). Cadastre e faça **Redeploy**. |
+| "A chave da OpenAI foi recusada" | a chave está errada ou foi revogada: gere outra e faça **Redeploy**. |
+| "limite de uso ou falta de créditos" | confira o saldo e os limites em <https://platform.openai.com/settings/organization/billing>. |
+| "A OpenAI recusou a configuração" | rode o Diagnóstico e mande o relatório; em **Logs** da Vercel aparece a linha `[sessao] OpenAI 400: …` com o campo recusado. |
+| "O microfone está bloqueado" | no cadeado ao lado do endereço → Microfone → Permitir. |
+| Ele se interrompe sozinho | eco do alto-falante: em **Voz e ajustes**, desligue **A criança pode interromper falando** ou baixe um pouco o volume. |
+| Ele responde antes de a criança terminar | em **Voz e ajustes**, deixe **Bem paciente (criança pequena)**. |

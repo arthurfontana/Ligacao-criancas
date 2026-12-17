@@ -1,11 +1,13 @@
 // Voz no navegador: fábrica do controlador da ligação com as dependências reais.
-// Contrato em ./api.ts (as telas dependem dele exatamente como está).
+// Contrato em ./api.ts. Conexão: WebRTC com a OpenAI via /api/sessao (ou o simulador, se o servidor disser).
+import type { ResumoResposta, SessaoResposta } from "@/lib/types";
 import type { CallController, CallOptions } from "./api";
+import { AUDIO_CONSTRAINTS, createAudioOut, liveSupported, type AudioOut } from "./audio-out";
 import { createCallController, type CallDeps, type Clock } from "./controller";
-import { createDeviceVoice } from "./device-voice";
-import { AUDIO_CONSTRAINTS, createAudioEngine, liveSupported } from "./engine";
-import { httpTransport } from "./transport";
+import { ApiError, postJson, type RealtimeLink } from "./link";
+import type { MockOpts } from "./mock-link";
 import { browserEnv } from "./wakelock";
+import { createPeer } from "./webrtc";
 
 export type * from "./api";
 export { liveSupported };
@@ -16,12 +18,47 @@ const realClock: Clock = {
   clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
 };
 
-/** Dependências reais (navegador). Exportado para o harness e o diagnóstico. */
-export function browserDeps(over: Partial<CallDeps> = {}): CallDeps {
+/**
+ * Cria a oferta WebRTC, manda para o servidor do app (que fala com a OpenAI) e abre a conexão.
+ * Se o servidor estiver no modo simulado, troca pelo simulador local.
+ */
+export async function conectar<R extends { sdp: string; simulado: boolean }>(
+  caminho: string,
+  corpo: object,
+  mic: MediaStream | null,
+  audio: AudioOut,
+  mock: (r: R) => MockOpts,
+): Promise<{ link: RealtimeLink; resposta: R }> {
+  let peer: Awaited<ReturnType<typeof createPeer>>;
+  try {
+    peer = await createPeer(mic);
+  } catch {
+    throw new ApiError(0, "Não consegui abrir a conexão de voz neste aparelho. Atualize o navegador e tente de novo.");
+  }
+  let resposta: R;
+  try {
+    resposta = await postJson<R>(caminho, { ...corpo, sdp: peer.sdp });
+  } catch (e) {
+    peer.close();
+    throw e;
+  }
+  if (resposta.simulado) {
+    peer.close();
+    if (!audio.ctx) throw new ApiError(0, "Este aparelho não liberou o áudio.");
+    const { createMockLink } = await import("./mock-link");
+    return { link: createMockLink(audio.ctx, mic, mock(resposta)), resposta };
+  }
+  return { link: await peer.finish(resposta.sdp), resposta };
+}
+
+/** Dependências reais (navegador). */
+export function browserDeps(opts: CallOptions, over: Partial<CallDeps> = {}): CallDeps {
   return {
-    transport: httpTransport(),
-    createAudio: createAudioEngine,
-    device: createDeviceVoice(),
+    createAudio: createAudioOut,
+    getMic: () => navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS }),
+    connect: (pedido, mic, audio) =>
+      conectar<SessaoResposta>("/api/sessao", pedido, mic, audio, () => ({ cfg: opts.cfg, interromper: opts.voz.interromper })),
+    summary: async (p) => (await postJson<ResumoResposta>("/api/resumo", p)).resumo,
     clock: realClock,
     env: browserEnv(),
     ...over,
@@ -29,23 +66,9 @@ export function browserDeps(over: Partial<CallDeps> = {}): CallDeps {
 }
 
 /**
- * Cria o controlador de uma ligação. `deps` é opcional (testes e harness injetam falsos).
- * Uma instância por ligação: depois de hangup() nada mais funciona; crie outra para "Ligar de novo".
+ * Cria o controlador de uma ligação. Uma instância por ligação: depois de hangup() nada mais funciona;
+ * crie outra para "Ligar de novo".
  */
 export function createCall(opts: CallOptions, deps?: Partial<CallDeps>): CallController {
-  return createCallController(opts, browserDeps(deps));
-}
-
-/** Pede a permissão do microfone e fecha em seguida (botão "Liberar microfone" da área dos pais). */
-export async function requestMicPermission(): Promise<"ok" | "negado" | "indisponivel"> {
-  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return "indisponivel";
-  try {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
-    s.getTracks().forEach((t) => t.stop());
-    return "ok";
-  } catch (e) {
-    const name = (e as { name?: string } | null)?.name ?? "";
-    if (name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError") return "negado";
-    return "indisponivel";
-  }
+  return createCallController(opts, browserDeps(opts, deps));
 }

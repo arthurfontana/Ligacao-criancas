@@ -1,9 +1,10 @@
 /**
- * SPEC §9, cenário 8: desligar a qualquer momento: nada mais fala, microfone e conexão fechados.
+ * SPEC §9, cenário 8: desligar a qualquer momento: nada mais fala, microfone, conexão e AudioContext fechados,
+ * e nenhuma nova sessão é aberta depois.
  * Um script de teste anota os microfones (MediaStream) e os AudioContext que o app abre, para conferir que fecharam.
  */
 import type { Page } from "@playwright/test";
-import { abrirPainel, contarPedidos, esperarEstado, expect, falasDe, falharProvedor, iniciar, iniciarEAtender, prepararAreaDosPais, tela, test } from "./helpers";
+import { abrirPainel, contarPedidos, esperarEstado, expect, falasDe, iniciar, iniciarEAtender, prepararAreaDosPais, tela, test } from "./helpers";
 
 type Recursos = { faixas: string[]; contextos: string[] };
 
@@ -47,13 +48,13 @@ async function silencioPor(page: Page, ms: number): Promise<number> {
   }, ms);
 }
 
-async function conferirTudoFechado(page: Page, turnosDepois: () => number, motivo: string) {
+async function conferirTudoFechado(page: Page, sessoesDepois: () => number, motivo: string) {
   const s = await esperarEstado(page, (x) => x.phase === "encerrada", 3_000);
   expect(s.endReason).toBe(motivo);
   expect(s.mode).toBe("pausado");
   expect(s.caption).toBe("");
   expect(await silencioPor(page, 2_000), "nada mais fala depois de desligar").toBe(0);
-  expect(turnosDepois(), "nenhum pedido novo a /api/turno depois de desligar").toBe(0);
+  expect(sessoesDepois(), "nenhuma sessão nova depois de desligar").toBe(0);
   const r = await recursos(page);
   expect(r.faixas.length, "o microfone tinha sido aberto").toBeGreaterThan(0);
   expect(r.faixas.every((f) => f === "ended"), `microfone fechado (${r.faixas.join(",")})`).toBe(true);
@@ -70,27 +71,31 @@ test.describe("8. desligar a qualquer momento", () => {
     await expect.poll(() => page.evaluate(() => window.__ligacao?.call?.outputLevel() ?? 0), { intervals: [20] }).toBeGreaterThan(0.02);
 
     await page.getByTestId("desligar").click();
-    const turnos = contarPedidos(page, "/api/turno");
-    await conferirTudoFechado(page, turnos.total, "crianca");
+    const sessoes = contarPedidos(page, "/api/sessao");
+    await conferirTudoFechado(page, sessoes.total, "crianca");
     await expect(tela(page)).toHaveAttribute("data-tela", "fim");
   });
 
-  test("enquanto a resposta ainda está chegando (pedido em andamento)", async ({ page }) => {
+  test("logo depois de a criança falar (resposta a caminho)", async ({ page }) => {
     await anotarRecursos(page);
     await prepararAreaDosPais(page);
-    // "lento": o provedor simulado espera 2 s antes de escrever a resposta (o pedido fica aberto de propósito)
-    await falharProvedor(page, "lento");
     await iniciarEAtender(page);
-    // Espera o VAD mandar a fala da criança e desliga com o pedido ainda aberto.
-    const pedido = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/turno" && (r.postData() ?? "").includes('"action":"turno"'), {
-      timeout: 25_000,
-    });
-    await pedido;
-    await esperarEstado(page, (x) => falasDe(x, "user").includes("Oi Papai Noel!"), 5_000, "a fala foi ouvida e a resposta está a caminho");
-    await page.getByTestId("desligar").click();
-    const turnos = contarPedidos(page, "/api/turno");
-    await conferirTudoFechado(page, turnos.total, "crianca");
-    // A resposta que estava chegando não aparece nem toca.
+    // Desliga no instante em que a fala da criança entra na conversa (a resposta ainda não começou).
+    await page.evaluate(
+      () =>
+        new Promise<void>((ok) => {
+          const call = window.__ligacao!.call!;
+          const parar = call.subscribe((s) => {
+            if (!s.transcript.some((t) => t.role === "user")) return;
+            parar();
+            document.querySelector<HTMLButtonElement>('[data-testid="desligar"]')!.click();
+            ok();
+          });
+        }),
+    );
+    const sessoes = contarPedidos(page, "/api/sessao");
+    await conferirTudoFechado(page, sessoes.total, "crianca");
+    // A resposta que estava a caminho não aparece nem toca.
     const s = await esperarEstado(page, (x) => x.phase === "encerrada");
     expect(falasDe(s, "assistant").join(" ")).not.toContain("Que bom ouvir");
   });
@@ -100,10 +105,10 @@ test.describe("8. desligar a qualquer momento", () => {
     await prepararAreaDosPais(page);
     await iniciar(page);
     await page.getByTestId("recusar").click();
-    const turnos = contarPedidos(page, "/api/turno");
+    const sessoes = contarPedidos(page, "/api/sessao");
     await expect(tela(page)).toHaveAttribute("data-tela", "setup");
     expect(await silencioPor(page, 2_000)).toBe(0);
-    expect(turnos.total()).toBe(0);
+    expect(sessoes.total()).toBe(0);
     let r = await recursos(page);
     expect(r.faixas.every((f) => f === "ended") && r.contextos.every((c) => c === "closed"), JSON.stringify(r)).toBe(true);
 
@@ -111,8 +116,8 @@ test.describe("8. desligar a qualquer momento", () => {
     await iniciarEAtender(page);
     await abrirPainel(page);
     await page.getByTestId("encerrar-agora").click();
-    const turnos2 = contarPedidos(page, "/api/turno");
-    await conferirTudoFechado(page, turnos2.total, "pais");
+    const sessoes2 = contarPedidos(page, "/api/sessao");
+    await conferirTudoFechado(page, sessoes2.total, "pais");
     await expect(tela(page)).toHaveAttribute("data-tela", "fim");
     r = await recursos(page);
     expect(r.contextos.length).toBe(2);

@@ -1,13 +1,11 @@
-import { NextResponse } from "next/server";
 import type { ResumoResposta } from "@/lib/types";
 import { verifyCallToken } from "@/lib/server/auth";
-import { MSG, bad, readJson } from "@/lib/server/http";
-import { AIError, codigoErro } from "@/lib/server/nvidia";
-import { summaryMessages } from "@/lib/server/prompts";
-import { getProvider } from "@/lib/server/provider";
+import { mockOn } from "@/lib/server/env";
+import { MSG, bad, erroOpenAI, mockFlag, ok, readJson } from "@/lib/server/http";
+import { resumir } from "@/lib/server/openai";
+import { limparResumo, summaryPrompt } from "@/lib/server/prompts";
 import { allow, clientIp } from "@/lib/server/ratelimit";
 import { ResumoPedidoSchema } from "@/lib/server/schemas";
-import { cleanAll } from "@/lib/server/texto";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -20,14 +18,17 @@ export async function POST(req: Request) {
   const t = verifyCallToken(token);
   if (!t.ok) return bad(t.motivo === "expirada" ? MSG.expirada : MSG.credencial, 401);
   if (!allow("resumo", clientIp(req))) return bad(MSG.resumoLimite, 429);
+
+  if (mockOn()) {
+    if (mockFlag(req, "resumo-erro")) return bad("Não consegui preparar o resumo agora.", 502);
+    return ok({ resumo: `Resumo simulado: ${pedidos.join("; ") || "sem pedidos"}.` } satisfies ResumoResposta);
+  }
   try {
-    const texto = cleanAll(await getProvider(req).complete(summaryMessages(cfg, messages, pedidos)));
-    if (!texto) throw new AIError("IA_INDISPONIVEL", "resumo vazio");
-    const body: ResumoResposta = { resumo: texto };
-    return NextResponse.json(body, { headers: { "cache-control": "no-store" } });
+    const { instrucoes, entrada } = summaryPrompt(cfg, messages, pedidos);
+    const texto = limparResumo(await resumir(instrucoes, entrada));
+    if (!texto) return bad("Não consegui preparar o resumo agora.", 502);
+    return ok({ resumo: texto } satisfies ResumoResposta);
   } catch (e) {
-    console.error("[resumo]", codigoErro(e));
-    if (e instanceof AIError && e.code === "IA_SEM_CHAVE") return bad(MSG.semChave, 500);
-    return bad("Não consegui preparar o resumo agora.", 502);
+    return erroOpenAI(e, "resumo");
   }
 }

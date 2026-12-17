@@ -98,6 +98,16 @@ input[type="range"] { width: 100%; accent-color: var(--red); height: 32px; }
 .status.erro { color: #b91c1c; }
 .status.info { color: var(--mut); }
 .okline { font-weight: 800; }
+/* blocos que abrem e fecham ("Mais detalhes", "Voz e ajustes"): o básico fica à vista, o resto escondido */
+details.card { padding: 0; }
+details.card > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px; min-height: 56px; font: 700 19px/1.15 "Baloo 2", Nunito, sans-serif; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::after { content: "+"; font: 800 24px/1 Nunito, sans-serif; color: var(--red); }
+details.card[open] > summary::after { content: "–"; }
+details.card > summary small { display: block; font: 600 13px/1.3 Nunito, sans-serif; color: var(--mut); margin-top: 2px; }
+details.card > .corpo { padding: 0 16px 18px; }
+.codigo-salvo { display: flex; align-items: center; justify-content: center; gap: 10px; color: #cfe5d8; font-size: 14px; margin-top: 14px; }
+.codigo-salvo .btn { min-height: 40px; padding: 0 12px; }
 .erro-box { background: #fff1f2; color: #7f1d1d; border: 2px solid #fca5a5; border-radius: 16px; padding: 12px 14px; margin-bottom: 14px; }
 .erro-box p { margin: 0 0 10px; font-weight: 700; }
 .erro-box p:last-child { margin-bottom: 0; }
