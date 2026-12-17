@@ -4,23 +4,23 @@
  * (vai para o IndexedDB, ver fotos.ts) e nada disto vai ao servidor além do que `paraConversaCfg` monta.
  */
 import type { CallOptions } from "@/lib/call/api";
-import type { ConversaCfg, PersonagemCfg } from "@/lib/types";
+import type { ConversaCfg, PersonagemCfg, VozCfg } from "@/lib/types";
 import {
-  SILENCIO_MAX_MS,
-  SILENCIO_MIN_MS,
-  SILENCIO_PADRAO_MS,
-  TOM_MAX,
-  TOM_MIN,
-  TOM_PADRAO,
+  PACIENCIA_PADRAO,
+  VELOCIDADE_MAX,
+  VELOCIDADE_MIN,
+  VELOCIDADE_PADRAO,
+  VELOCIDADE_PADRAO_FOTO,
   VOZ_PADRAO,
+  VOZ_PADRAO_FOTO,
+  isPaciencia,
   isVozId,
+  type Paciencia,
 } from "@/lib/vozes";
 
 export const CFG_KEY = "ligacao:cfg:v1";
 export const CODIGO_KEY = "ligacao:codigo:v1";
 export const SANTA_ID = "papai-noel";
-/** Tom padrão de personagens com foto (voz normal, sem o "efeito vovô"). */
-export const TOM_PADRAO_FOTO = 1.0;
 
 /** Limites iguais aos do servidor (Zod): cortamos aqui para a ligação nunca ser recusada por tamanho. */
 export const LIMITES = { nome: 40, idade: 3, familia: 300, detalhes: 1200, missao: 1500, descricao: 1200, jeito: 300, local: 60 } as const;
@@ -33,7 +33,7 @@ export type PersonagemSalvo = {
   jeito: string;
   local: string;
   voz: string;
-  tom: number;
+  velocidade: number;
 };
 
 export type Settings = {
@@ -44,10 +44,11 @@ export type Settings = {
   missao: string;
   /** "papai-noel" ou o id de um personagem em `personagens`. */
   personagemId: string;
-  /** Voz e tom do Papai Noel (os de cada personagem com foto ficam nele). */
+  /** Voz e velocidade do Papai Noel (as de cada personagem com foto ficam nele). */
   voz: string;
-  tom: number;
-  silencioMs: number;
+  velocidade: number;
+  /** Quanto esperar a criança terminar de falar. */
+  paciencia: Paciencia;
   interromper: boolean;
   legendas: boolean;
   personagens: PersonagemSalvo[];
@@ -61,8 +62,8 @@ export const SETTINGS_PADRAO: Settings = {
   missao: "",
   personagemId: SANTA_ID,
   voz: VOZ_PADRAO,
-  tom: TOM_PADRAO,
-  silencioMs: SILENCIO_PADRAO_MS,
+  velocidade: VELOCIDADE_PADRAO,
+  paciencia: PACIENCIA_PADRAO,
   interromper: true,
   legendas: false,
   personagens: [],
@@ -91,8 +92,9 @@ function lerPersonagem(raw: unknown): PersonagemSalvo | null {
     descricao: str(r.descricao, LIMITES.descricao),
     jeito: str(r.jeito, LIMITES.jeito),
     local: str(r.local, LIMITES.local),
-    voz: vozOu(r.voz, VOZ_PADRAO),
-    tom: num(r.tom, TOM_PADRAO_FOTO, TOM_MIN, TOM_MAX),
+    // vozes antigas (NVIDIA, "PT-BR.Diego") viram a padrão da OpenAI
+    voz: vozOu(r.voz, VOZ_PADRAO_FOTO),
+    velocidade: num(r.velocidade, VELOCIDADE_PADRAO_FOTO, VELOCIDADE_MIN, VELOCIDADE_MAX),
   };
 }
 
@@ -130,8 +132,8 @@ export function parseSettings(raw: string | null | undefined): Settings {
     missao: str(r.missao, LIMITES.missao),
     personagemId,
     voz: vozOu(r.voz, SETTINGS_PADRAO.voz),
-    tom: num(r.tom, SETTINGS_PADRAO.tom, TOM_MIN, TOM_MAX),
-    silencioMs: num(r.silencioMs, SETTINGS_PADRAO.silencioMs, SILENCIO_MIN_MS, SILENCIO_MAX_MS),
+    velocidade: num(r.velocidade, SETTINGS_PADRAO.velocidade, VELOCIDADE_MIN, VELOCIDADE_MAX),
+    paciencia: isPaciencia(r.paciencia) ? r.paciencia : SETTINGS_PADRAO.paciencia,
     interromper: bool(r.interromper, SETTINGS_PADRAO.interromper),
     legendas: bool(r.legendas, SETTINGS_PADRAO.legendas),
     personagens,
@@ -195,14 +197,14 @@ export function personagemSelecionado(s: Settings): PersonagemSalvo | null {
   return s.personagens.find((p) => p.id === s.personagemId) ?? null;
 }
 
-/** Voz e tom em uso para o personagem selecionado. */
-export function vozEmUso(s: Settings): { voz: string; tom: number } {
+/** Voz e velocidade em uso para o personagem selecionado. */
+export function vozEmUso(s: Settings): { voz: string; velocidade: number } {
   const p = personagemSelecionado(s);
-  return p ? { voz: p.voz, tom: p.tom } : { voz: s.voz, tom: s.tom };
+  return p ? { voz: p.voz, velocidade: p.velocidade } : { voz: s.voz, velocidade: s.velocidade };
 }
 
-/** Grava voz/tom no personagem selecionado (ou no Papai Noel). */
-export function comVozEmUso(s: Settings, mudanca: Partial<{ voz: string; tom: number }>): Settings {
+/** Grava voz/velocidade no personagem selecionado (ou no Papai Noel). */
+export function comVozEmUso(s: Settings, mudanca: Partial<{ voz: string; velocidade: number }>): Settings {
   const p = personagemSelecionado(s);
   if (!p) return { ...s, ...mudanca };
   return { ...s, personagens: s.personagens.map((x) => (x.id === p.id ? { ...x, ...mudanca } : x)) };
@@ -226,9 +228,13 @@ export function paraConversaCfg(s: Settings): ConversaCfg {
   return { crianca, missao: s.missao.trim().slice(0, LIMITES.missao), personagem: paraPersonagemCfg(s) };
 }
 
+export function paraVozCfg(s: Settings): VozCfg {
+  const { voz, velocidade } = vozEmUso(s);
+  return { voz, velocidade, paciencia: s.paciencia, interromper: s.interromper };
+}
+
 export function paraCallOptions(s: Settings, codigo: string): CallOptions {
-  const { voz, tom } = vozEmUso(s);
-  return { codigo, cfg: paraConversaCfg(s), voz, tom, silencioMs: s.silencioMs, interromper: s.interromper };
+  return { codigo, cfg: paraConversaCfg(s), voz: paraVozCfg(s) };
 }
 
 /** Texto do local na barra e no toque: "Polo Norte" para o Papai Noel; o local do personagem (ou nada) para foto. */

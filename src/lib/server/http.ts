@@ -1,25 +1,27 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import type { LiveEvent } from "@/lib/types";
 import { codeMatches } from "./auth";
 import { accessCode, apiKey, mockOn } from "./env";
+import { OpenAIError } from "./openai";
 import { blocked, clientIp, hit } from "./ratelimit";
 
-/** Ajudantes comuns das rotas: erro JSON, corpo JSON, código de acesso e resposta NDJSON em fluxo. */
+/** Ajudantes comuns das rotas: erro JSON, corpo JSON, código de acesso e erros da OpenAI. */
 
 export const MSG = {
   invalido: "Pedido inválido.",
-  config: "Configuração incompleta: defina APP_ACCESS_CODE (ou APP_PASSWORD) e NVIDIA_API_KEY na Vercel.",
+  config: "Configuração incompleta: defina APP_ACCESS_CODE (ou APP_PASSWORD) e GPT_API_KEY na Vercel.",
   codigo: "Código de acesso incorreto.",
   codigoLimite: "Muitas tentativas com o código errado. Tente mais tarde.",
   sessaoLimite: "Muitas ligações nesta hora. Tente mais tarde.",
-  turnoLimite: "Muitas falas nesta hora. Tente mais tarde.",
   vozLimite: "Muitos testes de voz nesta hora. Tente mais tarde.",
   resumoLimite: "Muitos resumos nesta hora. Tente mais tarde.",
   credencial: "A ligação não foi reconhecida. Comece uma nova ligação.",
   expirada: "A ligação expirou. Comece uma nova ligação.",
   tempo: "A ligação chegou ao tempo máximo.",
-  semChave: "A IA ainda não foi configurada (falta NVIDIA_API_KEY).",
+  semChave: "A chave da OpenAI foi recusada. Confira GPT_API_KEY na Vercel.",
+  semCredito: "A OpenAI recusou por limite de uso ou falta de créditos. Confira o saldo na conta da OpenAI.",
+  recusado: "A OpenAI recusou a configuração da ligação. Rode o Diagnóstico e mande o relatório.",
+  fora: "Não consegui falar com a OpenAI agora. Tente de novo em instantes.",
 } as const;
 
 /** Tempos ajustáveis só nos testes (a espera do código errado deixaria a suíte lenta). */
@@ -27,6 +29,8 @@ export const tempos = { codigoErradoMs: 700 };
 
 export const bad = (error: string, status: number) =>
   NextResponse.json({ error }, { status, headers: { "cache-control": "no-store" } });
+
+export const ok = (body: unknown) => NextResponse.json(body, { headers: { "cache-control": "no-store" } });
 
 export async function readJson(req: Request): Promise<unknown> {
   try {
@@ -52,45 +56,17 @@ export async function checarCodigo(req: Request, codigo: string): Promise<Respon
   return bad(MSG.codigo, 401);
 }
 
-export type Send = (ev: LiveEvent) => void;
-
-/**
- * Resposta NDJSON em fluxo (um evento por linha). Se o cliente cancelar (barge-in, desligar),
- * o `signal` aborta o modelo e a voz, e nada mais é enviado nem registrado como falha.
- */
-export function ndjson(run: (send: Send, signal: AbortSignal) => Promise<void>, onFail: (e: unknown, send: Send) => void): Response {
-  const enc = new TextEncoder();
-  const ac = new AbortController();
-  let closed = false;
-  const stream = new ReadableStream<Uint8Array>({
-    cancel() {
-      closed = true;
-      ac.abort();
-    },
-    async start(controller) {
-      const send: Send = (ev) => {
-        if (closed) return;
-        try {
-          controller.enqueue(enc.encode(JSON.stringify(ev) + "\n"));
-        } catch {
-          closed = true;
-          ac.abort();
-        }
-      };
-      try {
-        await run(send, ac.signal);
-      } catch (e) {
-        if (!closed && !ac.signal.aborted) onFail(e, send);
-      } finally {
-        try {
-          controller.close();
-        } catch {
-          /* já cancelado pelo cliente */
-        }
-      }
-    },
-  });
-  return new Response(stream, {
-    headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" },
-  });
+/** Erro da OpenAI → resposta para o navegador (502 = o provedor falhou; o navegador mostra "Tentar de novo"). */
+export function erroOpenAI(e: unknown, tag: string): Response {
+  if (e instanceof OpenAIError) {
+    if (e.code === "sem_chave") return bad(MSG.semChave, 502);
+    if (e.code === "limite") return bad(MSG.semCredito, 502);
+    if (e.code === "recusado") return bad(MSG.recusado, 502);
+    return bad(MSG.fora, 502);
+  }
+  console.error(`[${tag}] erro inesperado`);
+  return bad(MSG.fora, 502);
 }
+
+/** Falhas controladas pelo cabeçalho x-mock, só no simulado (E2E). */
+export const mockFlag = (req: Request, flag: string) => mockOn() && (req.headers.get("x-mock") ?? "").split(",").includes(flag);

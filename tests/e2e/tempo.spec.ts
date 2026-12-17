@@ -15,7 +15,7 @@ test("5. duração máxima leva à despedida automática", async ({ page }) => {
   const inicio = Date.now();
 
   let s = await esperarEstado(page, (x) => x.maxMinutos === 0.3, 2_000);
-  // Sem nenhum toque: a despedida chega sozinha (pedida pelo controlador e reforçada pelo aviso de tempo do servidor).
+  // Sem nenhum toque: a despedida chega sozinha (pedida pelo controlador; se a criança cortar, ele pede de novo).
   s = await esperarEstado(
     page,
     (x) => falasDe(x, "assistant").some((t) => t.startsWith("Ho, ho, ho! Foi muito bom falar com você, Lucas.")),

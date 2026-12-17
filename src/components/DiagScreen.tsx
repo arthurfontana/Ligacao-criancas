@@ -5,16 +5,7 @@ import type { CallController } from "@/lib/call/api";
 import { fmtNum } from "@/lib/format";
 import type { Scene } from "@/lib/scene/api";
 import type { ConversaCfg } from "@/lib/types";
-import {
-  diagCodigo,
-  diagMicrofone,
-  diagProvedor,
-  diagSessao,
-  diagSino,
-  diagSuporte,
-  diagTranscricao,
-  type DiagResultado,
-} from "./integracao";
+import { diagCodigo, diagMicrofone, diagSino, diagSuporte, testarVoz, type DiagResultado } from "./integracao";
 
 type St = "pend" | "run" | DiagResultado["st"];
 type Item = { id: string; rotulo: string; st: St; info: string };
@@ -23,9 +14,7 @@ const ITENS: { id: string; rotulo: string }[] = [
   { id: "suporte", rotulo: "Navegador" },
   { id: "mic", rotulo: "Microfone" },
   { id: "codigo", rotulo: "Código de acesso" },
-  { id: "sessao", rotulo: "Sessão (/api/sessao)" },
-  { id: "provedor", rotulo: "Conexão com a IA" },
-  { id: "transcricao", rotulo: "Transcrição da fala" },
+  { id: "openai", rotulo: "Conexão e voz (OpenAI)" },
   { id: "sino", rotulo: "Áudio e sino" },
   { id: "desenho", rotulo: "Desenho do personagem" },
   { id: "fluidez", rotulo: "Fluidez da animação" },
@@ -37,7 +26,7 @@ type Props = {
   codigo: string;
   cfg: ConversaCfg;
   voz: string;
-  tom: number;
+  velocidade: number;
   personagemNome: string;
   scene: Scene | null;
   /** Última ligação feita (para o registro técnico). */
@@ -47,7 +36,7 @@ type Props = {
 
 const nl = (ms: number) => `${fmtNum(ms, 0)} ms`;
 
-export function DiagScreen({ codigo, cfg, voz, tom, personagemNome, scene, ultimaCall, onSair }: Props) {
+export function DiagScreen({ codigo, cfg, voz, velocidade, personagemNome, scene, ultimaCall, onSair }: Props) {
   const [itens, setItens] = useState<Item[]>(ITENS.map((i) => ({ ...i, st: "pend", info: "" })));
   const [rodando, setRodando] = useState(false);
   const [relatorio, setRelatorio] = useState("");
@@ -81,9 +70,9 @@ export function DiagScreen({ codigo, cfg, voz, tom, personagemNome, scene, ultim
     await exec("suporte", "", async () => diagSuporte());
     await exec("mic", "Fale uma frase agora…", () => diagMicrofone(4000));
     await exec("codigo", "", () => (codigo ? diagCodigo(codigo) : semCodigo()));
-    await exec("sessao", "", () => (codigo ? diagSessao(codigo, cfg) : semCodigo()));
-    await exec("provedor", "Aumente o volume: vai tocar uma frase de teste.", () => (codigo ? diagProvedor(codigo, voz, tom) : semCodigo()));
-    await exec("transcricao", "Fale de novo, por 4 segundos…", () => (codigo ? diagTranscricao(codigo) : semCodigo()));
+    await exec("openai", "Aumente o volume: vai tocar uma frase de teste.", () =>
+      codigo ? testarVoz(codigo, voz, velocidade, cfg.personagem.tipo).then((r) => ({ ...r, info: r.info.charAt(0).toUpperCase() + r.info.slice(1) })) : semCodigo(),
+    );
     await exec("sino", "", async () => diagSino());
     await exec("desenho", "", async () => {
       if (!scene) return { st: "fail", info: "A cena ainda não carregou." };
@@ -111,7 +100,7 @@ export function DiagScreen({ codigo, cfg, voz, tom, personagemNome, scene, ultim
     } catch {
       /* sem navigator */
     }
-    linhas.push(`Personagem: ${personagemNome} · voz ${voz} · tom ${fmtNum(tom)}`);
+    linhas.push(`Personagem: ${personagemNome} · voz ${voz} · velocidade ${fmtNum(velocidade)}`);
     linhas.push("");
     for (const i of ITENS) {
       const r = resultados.current.find((x) => x.id === i.id);
@@ -152,7 +141,7 @@ export function DiagScreen({ codigo, cfg, voz, tom, personagemNome, scene, ultim
         </header>
         <div className="card">
           <h2>Testes automáticos</h2>
-          <p className="hint">Aumente o volume. Vão tocar uma frase de teste, e peça para falar duas vezes perto do microfone.</p>
+          <p className="hint">Aumente o volume. Vai tocar uma frase de teste e, no começo, fale perto do microfone por 4 segundos.</p>
           <button type="button" className="btn big" data-testid="rodar-diag" disabled={rodando} onClick={rodar}>
             {rodando ? "Testando…" : "Rodar todos os testes"}
           </button>

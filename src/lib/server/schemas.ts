@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 
-/** Esquemas Zod dos pedidos (limites do plano §4.2). Campos desconhecidos são descartados. */
+/** Esquemas Zod dos pedidos. Campos desconhecidos são descartados. */
 
 const txt = (max: number) => z.string().max(max);
 const opt = (max: number) => z.string().max(max).optional();
@@ -30,35 +30,46 @@ export const ConversaCfgSchema = z.object({
   personagem: PersonagemSchema,
 });
 
+export const VozCfgSchema = z.object({
+  voz: z.string().max(70),
+  velocidade: z.number().finite(),
+  paciencia: z.enum(["alta", "media", "baixa"]),
+  interromper: z.boolean(),
+});
+
 export const FalaSchema = z.object({ role: z.enum(["user", "assistant", "pais"]), content: txt(1500) });
 export const FalasSchema = z.array(FalaSchema).max(80);
 
 export const CodigoSchema = z.string().max(200);
 export const TokenSchema = z.string().min(1).max(600);
+/** Uma oferta SDP real tem uns 3 a 6 KB. */
+export const SdpSchema = z.string().min(10).max(20_000);
 
-export const TurnoMetaSchema = z.object({
-  action: z.enum(["abertura", "turno", "texto", "responder"]),
-  token: TokenSchema,
-  cfg: ConversaCfgSchema,
-  voz: z.string().max(60),
-  messages: FalasSchema,
-  notas: z.array(txt(500)).max(10).optional(),
-  texto: opt(500),
-  instrucao: opt(500),
-});
+export const SessaoPedidoSchema = z
+  .object({
+    codigo: CodigoSchema.optional(),
+    token: TokenSchema.optional(),
+    cfg: ConversaCfgSchema,
+    voz: VozCfgSchema,
+    sdp: SdpSchema,
+    historico: FalasSchema.optional(),
+    notas: z.array(txt(500)).max(10).optional(),
+  })
+  .refine((p) => !!p.codigo || !!p.token, { message: "codigo ou token" });
 
-export const SessaoPedidoSchema = z.object({ codigo: CodigoSchema, cfg: ConversaCfgSchema, voz: z.string().max(60).optional() });
-export const VozesPedidoSchema = z.object({ codigo: CodigoSchema });
+export const CodigoPedidoSchema = z.object({ codigo: CodigoSchema });
+
 export const VozTestePedidoSchema = z.object({
   codigo: CodigoSchema,
-  voz: z.string().max(60),
-  personagem: z.enum(["papai-noel", "foto"]).optional(),
+  voz: z.string().max(70),
+  velocidade: z.number().finite(),
+  personagem: z.enum(["papai-noel", "foto"]),
+  sdp: SdpSchema,
 });
+
 export const ResumoPedidoSchema = z.object({
   token: TokenSchema,
   cfg: ConversaCfgSchema,
   messages: FalasSchema,
   pedidos: z.array(txt(300)).max(30),
 });
-
-export const MAX_AUDIO = 2 * 1024 * 1024;

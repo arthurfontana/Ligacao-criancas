@@ -4,25 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import type { CallError } from "@/lib/call/api";
 import { fmtNum } from "@/lib/format";
 import { PRESETS, juntarMissao, textoDoPreset } from "@/lib/presets";
-import {
-  SANTA_ID,
-  comVozEmUso,
-  personagemSelecionado,
-  vozEmUso,
-  type Settings,
-} from "@/lib/settings";
-import { SILENCIO_MAX_MS, SILENCIO_MIN_MS, TOM_MAX, TOM_MIN, rotuloVoz } from "@/lib/vozes";
+import { SANTA_ID, comVozEmUso, personagemSelecionado, vozEmUso, type Settings } from "@/lib/settings";
+import { PACIENCIAS, VELOCIDADE_MAX, VELOCIDADE_MIN, VOZES, isPaciencia, rotuloVoz } from "@/lib/vozes";
 import { SantaLogo, SantaRosto, IconLapis } from "./icons";
-import { liberarMicrofone, testarVoz } from "./integracao";
-import { useFotoUrl, type EstadoVozes } from "./hooks";
+import { testarVoz } from "./integracao";
+import { useFotoUrl } from "./hooks";
 
 export type SetupProps = {
   settings: Settings;
   update: (m: Partial<Settings> | ((s: Settings) => Settings)) => void;
-  vozes: EstadoVozes;
   /** Código aceito e guardado neste aparelho ("" se não há). */
   codigoSalvo: string;
   editandoCodigo: boolean;
+  verificando: boolean;
   rascunho: string;
   statusCodigo: { tipo: "ok" | "erro" | "info"; texto: string } | null;
   onRascunho: (v: string) => void;
@@ -41,11 +35,15 @@ function Miniatura({ id }: { id: string }) {
   return url ? <img className="thumb" src={url} alt="" /> : <span className="thumb vazio" aria-hidden="true" />;
 }
 
+/**
+ * Área dos pais em uma tela só: código (só na primeira vez) → quem liga → nome e idade → missão → Ligar agora.
+ * Família, coisas que o personagem "sabe" e os ajustes de voz ficam em blocos recolhidos.
+ * O pedido do microfone aparece ao tocar em "Ligar agora", ainda na mão dos pais, antes de o telefone tocar.
+ */
 export function SetupScreen(p: SetupProps) {
   const { settings: s, update } = p;
   const sel = personagemSelecionado(s);
-  const { voz, tom } = vozEmUso(s);
-  const [micMsg, setMicMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
+  const { voz, velocidade } = vozEmUso(s);
   const [vozMsg, setVozMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
   const [testando, setTestando] = useState(false);
 
@@ -62,22 +60,10 @@ export function SetupScreen(p: SetupProps) {
     }
   }, [p.erro]);
 
-  const nomeP = sel?.nome;
-  const opcoesVoz = p.vozes.vozes.includes(voz) ? p.vozes.vozes : [voz, ...p.vozes.vozes];
+  const nomeP = sel?.nome ?? "Papai Noel";
+  const opcoesVoz = VOZES.some((v) => v.id === voz) ? VOZES.map((v) => v.id) : [voz, ...VOZES.map((v) => v.id)];
   const codigoAtivo = p.editandoCodigo ? p.rascunho.trim() : p.codigoSalvo;
-
-  async function liberar() {
-    setMicMsg(null);
-    try {
-      const r = await liberarMicrofone();
-      if (r === "ok") setMicMsg({ tipo: "ok", texto: "Microfone liberado. A criança não verá o pedido do navegador." });
-      else if (r === "negado")
-        setMicMsg({ tipo: "erro", texto: "O microfone foi bloqueado. Libere nas configurações do site (cadeado ao lado do endereço) e tente de novo." });
-      else setMicMsg({ tipo: "erro", texto: "Este aparelho ou navegador não tem microfone disponível para o app." });
-    } catch {
-      setMicMsg({ tipo: "erro", texto: "Não consegui pedir o microfone agora. Tente de novo." });
-    }
-  }
+  const pedirCodigo = p.editandoCodigo || !p.codigoSalvo;
 
   async function testar() {
     if (!codigoAtivo) {
@@ -87,7 +73,7 @@ export function SetupScreen(p: SetupProps) {
     setTestando(true);
     setVozMsg({ tipo: "info", texto: "Tocando a voz de teste…" });
     try {
-      const r = await testarVoz(codigoAtivo, voz, tom, sel ? "foto" : "papai-noel");
+      const r = await testarVoz(codigoAtivo, voz, velocidade, sel ? "foto" : "papai-noel");
       setVozMsg({ tipo: r.st === "ok" ? "ok" : r.st === "warn" ? "info" : "erro", texto: r.info.charAt(0).toUpperCase() + r.info.slice(1) });
     } catch (e) {
       setVozMsg({ tipo: "erro", texto: e instanceof Error && e.message ? e.message : "Não consegui tocar a voz de teste agora." });
@@ -97,7 +83,7 @@ export function SetupScreen(p: SetupProps) {
   }
 
   function aplicarPreset(i: number) {
-    const texto = textoDoPreset(PRESETS[i], s.nome, nomeP);
+    const texto = textoDoPreset(PRESETS[i], s.nome, sel?.nome);
     update((x) => ({ ...x, missao: juntarMissao(x.missao, texto) }));
   }
 
@@ -110,75 +96,42 @@ export function SetupScreen(p: SetupProps) {
           <SantaLogo />
           <div>
             <h1>Ligação do Papai Noel</h1>
-            <p>Área dos pais. Prepare a chamada e depois entregue o celular.</p>
+            <p>Preencha o básico, toque em Ligar agora e entregue o celular quando tocar.</p>
           </div>
         </header>
 
-        <div className="card">
-          <h2>Código de acesso</h2>
-          {!p.editandoCodigo && p.codigoSalvo ? (
-            <div className="inl" style={{ marginTop: 6 }}>
-              <span className="okline">Código salvo neste aparelho</span>
-              <button type="button" className="btn sec" data-testid="codigo-trocar" onClick={p.onTrocarCodigo}>
-                Trocar
+        {pedirCodigo && (
+          <div className="card">
+            <h2>Código de acesso</h2>
+            <p className="hint">Peça o código a quem publicou o app. Você digita uma vez e ele fica guardado neste aparelho.</p>
+            <label htmlFor="codigo">Código</label>
+            <input
+              id="codigo"
+              data-testid="codigo"
+              type="password"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              value={p.rascunho}
+              onChange={(e) => p.onRascunho(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && p.rascunho.trim() && p.onVerificar()}
+              placeholder="Digite o código"
+            />
+            <div className="inl">
+              <button type="button" className="btn sec" data-testid="codigo-verificar" disabled={!p.rascunho.trim() || p.verificando} onClick={p.onVerificar}>
+                {p.verificando ? "Verificando…" : "Verificar"}
               </button>
             </div>
-          ) : (
-            <>
-              <p className="hint">Peça o código a quem publicou o app. Você digita uma vez e ele fica guardado neste aparelho.</p>
-              <label htmlFor="codigo">Código</label>
-              <input
-                id="codigo"
-                data-testid="codigo"
-                type="password"
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                value={p.rascunho}
-                onChange={(e) => p.onRascunho(e.target.value)}
-                placeholder="Digite o código"
-              />
-              <div className="inl">
-                <button
-                  type="button"
-                  className="btn sec"
-                  data-testid="codigo-verificar"
-                  disabled={!p.rascunho.trim() || p.vozes.origem === "carregando"}
-                  onClick={p.onVerificar}
-                >
-                  Verificar
-                </button>
-              </div>
-            </>
-          )}
-          {p.statusCodigo && (
-            <p className={`status ${p.statusCodigo.tipo}`} data-testid="codigo-status" role="status">
-              {p.statusCodigo.texto}
-            </p>
-          )}
-        </div>
-
-        <div className="card">
-          <h2>Quem vai atender</h2>
-          <div className="row">
-            <div>
-              <label htmlFor="nome">Nome da criança</label>
-              <input id="nome" data-testid="nome" type="text" autoComplete="off" placeholder="Ex.: Lucas" maxLength={40} value={s.nome} onChange={(e) => update({ nome: e.target.value })} />
-            </div>
-            <div>
-              <label htmlFor="idade">Idade</label>
-              <input id="idade" data-testid="idade" type="text" inputMode="numeric" autoComplete="off" placeholder="5" maxLength={3} value={idadeNum} onChange={(e) => update({ idade: e.target.value.replace(/\D/g, "").slice(0, 3) })} />
-            </div>
+            {p.statusCodigo && (
+              <p className={`status ${p.statusCodigo.tipo}`} data-testid="codigo-status" role="status">
+                {p.statusCodigo.texto}
+              </p>
+            )}
           </div>
-          <label htmlFor="familia">Família (como a criança chama)</label>
-          <input id="familia" data-testid="familia" type="text" autoComplete="off" placeholder="Ex.: papai Arthur, mamãe, a irmã Bia, o cachorro Thor" maxLength={300} value={s.familia} onChange={(e) => update({ familia: e.target.value })} />
-          <label htmlFor="detalhes">Coisas que {sel ? "o personagem" : "o Papai Noel"} “sabe”</label>
-          <textarea id="detalhes" data-testid="detalhes" placeholder="Ex.: adora dinossauros e Homem-Aranha, começou a natação, perdeu um dente semana passada" maxLength={1200} value={s.detalhes} onChange={(e) => update({ detalhes: e.target.value })} />
-        </div>
+        )}
 
         <div className="card">
           <h2>Quem vai ligar</h2>
-          <p className="hint">O Papai Noel é animado. Para outro personagem, crie um com uma foto: ela fica de fundo na chamada e só fica neste aparelho.</p>
           <div className="pers-grid">
             <div className="pers-wrap">
               <button type="button" className={`pers${!sel ? " sel" : ""}`} data-testid="personagem" data-id={SANTA_ID} aria-pressed={!sel} onClick={() => update({ personagemId: SANTA_ID })}>
@@ -202,15 +155,25 @@ export function SetupScreen(p: SetupProps) {
             <div className="pers-wrap">
               <button type="button" className="pers novo" data-testid="novo-personagem" onClick={p.onNovoPersonagem}>
                 <span className="thumb mais" aria-hidden="true">+</span>
-                <span className="pn">Novo personagem</span>
+                <span className="pn">Outro (com foto)</span>
               </button>
             </div>
           </div>
         </div>
 
         <div className="card">
-          <h2>Missão desta ligação</h2>
-          <p className="hint">Escreva como se falasse com {sel ? nomeP : "o Papai Noel"}. A criança nunca fica sabendo que vocês pediram.</p>
+          <h2>Quem vai atender</h2>
+          <div className="row">
+            <div>
+              <label htmlFor="nome">Nome da criança</label>
+              <input id="nome" data-testid="nome" type="text" autoComplete="off" placeholder="Ex.: Lucas" maxLength={40} value={s.nome} onChange={(e) => update({ nome: e.target.value })} />
+            </div>
+            <div>
+              <label htmlFor="idade">Idade</label>
+              <input id="idade" data-testid="idade" type="text" inputMode="numeric" autoComplete="off" placeholder="5" maxLength={3} value={idadeNum} onChange={(e) => update({ idade: e.target.value.replace(/\D/g, "").slice(0, 3) })} />
+            </div>
+          </div>
+          <label htmlFor="missao">Missão secreta (opcional)</label>
           <div className="chips">
             {PRESETS.map((pr, i) => (
               <button key={pr.rotulo} type="button" className="chip" data-testid="preset" data-i={i} onClick={() => aplicarPreset(i)}>
@@ -218,57 +181,80 @@ export function SetupScreen(p: SetupProps) {
               </button>
             ))}
           </div>
-          <textarea id="missao" data-testid="missao" aria-label="Missão desta ligação" placeholder="Ex.: Papai Noel, conversa com meu filho e tenta descobrir o que ele quer de aniversário." maxLength={1500} value={s.missao} onChange={(e) => update({ missao: e.target.value })} />
+          <textarea
+            id="missao"
+            data-testid="missao"
+            placeholder={`Ex.: ${nomeP}, descubra o que ele quer de presente e elogie que ele está comendo salada.`}
+            maxLength={1500}
+            value={s.missao}
+            onChange={(e) => update({ missao: e.target.value })}
+          />
+          <p className="dica">A criança nunca fica sabendo que vocês pediram.</p>
         </div>
 
-        <div className="card">
-          <h2>Voz {sel ? `de ${nomeP}` : "do Papai Noel"}</h2>
-          <p className="hint">Teste e fique com a que mais combina. Abaixo de 1, o tom fica mais grave e mais devagar, como o de um vovô.</p>
-          <label htmlFor="voz">Voz</label>
-          <select id="voz" data-testid="voz" value={voz} onChange={(e) => update((x) => comVozEmUso(x, { voz: e.target.value }))}>
-            {opcoesVoz.map((v) => (
-              <option key={v} value={v}>
-                {rotuloVoz(v)}
-              </option>
-            ))}
-          </select>
-          <label htmlFor="tom">
-            Tom da voz: <span data-testid="tom-valor">{fmtNum(tom)}</span>
-          </label>
-          <input id="tom" data-testid="tom" type="range" min={TOM_MIN} max={TOM_MAX} step={0.01} value={tom} onChange={(e) => update((x) => comVozEmUso(x, { tom: Number(e.target.value) }))} />
-          <div className="inl">
-            <button type="button" className="btn sec" data-testid="testar-voz" disabled={testando} onClick={testar}>
-              {testando ? "Tocando…" : "Testar voz"}
-            </button>
-            <button type="button" className="btn sec" data-testid="liberar-mic" onClick={liberar}>
-              Liberar microfone
-            </button>
+        <details className="card" data-testid="mais-detalhes">
+          <summary>
+            <span>
+              Mais detalhes sobre a criança
+              <small>Família e coisas que {nomeP} “sabe”. Deixa a conversa mais mágica.</small>
+            </span>
+          </summary>
+          <div className="corpo">
+            <label htmlFor="familia">Família (como a criança chama)</label>
+            <input id="familia" data-testid="familia" type="text" autoComplete="off" placeholder="Ex.: papai Arthur, mamãe, a irmã Bia, o cachorro Thor" maxLength={300} value={s.familia} onChange={(e) => update({ familia: e.target.value })} />
+            <label htmlFor="detalhes">Coisas que {nomeP} “sabe”</label>
+            <textarea id="detalhes" data-testid="detalhes" placeholder="Ex.: adora dinossauros e Homem-Aranha, começou a natação, perdeu um dente semana passada" maxLength={1200} value={s.detalhes} onChange={(e) => update({ detalhes: e.target.value })} />
           </div>
-          {vozMsg && (
-            <p className={`status ${vozMsg.tipo}`} data-testid="voz-status" role="status">
-              {vozMsg.texto}
-            </p>
-          )}
-          {micMsg && (
-            <p className={`status ${micMsg.tipo}`} data-testid="mic-status" role="status">
-              {micMsg.texto}
-            </p>
-          )}
+        </details>
 
-          <label htmlFor="silencio">
-            Espera pelo silêncio: <span>{fmtNum(s.silencioMs / 1000, 1)} s</span>
-          </label>
-          <input id="silencio" data-testid="silencio" type="range" min={SILENCIO_MIN_MS} max={SILENCIO_MAX_MS} step={100} value={s.silencioMs} onChange={(e) => update({ silencioMs: Number(e.target.value) })} />
-          <p className="dica">Quanto tempo calado até {sel ? "o personagem" : "o Papai Noel"} entender que a criança terminou de falar. Criança pequena precisa de mais.</p>
-          <label className="sw">
-            <input type="checkbox" data-testid="interromper" checked={s.interromper} onChange={(e) => update({ interromper: e.target.checked })} />
-            Interromper quando a criança fala
-          </label>
-          <label className="sw">
-            <input type="checkbox" data-testid="legendas" checked={s.legendas} onChange={(e) => update({ legendas: e.target.checked })} />
-            Mostrar legendas na chamada
-          </label>
-        </div>
+        <details className="card" data-testid="ajustes">
+          <summary>
+            <span>
+              Voz e ajustes
+              <small>{rotuloVoz(voz).split(" · ")[0]} · velocidade {fmtNum(velocidade)} · {PACIENCIAS.find((x) => x.id === s.paciencia)?.rotulo.toLowerCase()}</small>
+            </span>
+          </summary>
+          <div className="corpo">
+            <label htmlFor="voz">Voz {sel ? `de ${nomeP}` : "do Papai Noel"}</label>
+            <select id="voz" data-testid="voz" value={voz} onChange={(e) => update((x) => comVozEmUso(x, { voz: e.target.value }))}>
+              {opcoesVoz.map((v) => (
+                <option key={v} value={v}>
+                  {rotuloVoz(v)}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="velocidade">
+              Velocidade da fala: <span data-testid="velocidade-valor">{fmtNum(velocidade)}</span>
+            </label>
+            <input id="velocidade" data-testid="velocidade" type="range" min={VELOCIDADE_MIN} max={VELOCIDADE_MAX} step={0.05} value={velocidade} onChange={(e) => update((x) => comVozEmUso(x, { velocidade: Number(e.target.value) }))} />
+            <div className="inl">
+              <button type="button" className="btn sec" data-testid="testar-voz" disabled={testando} onClick={testar}>
+                {testando ? "Tocando…" : "Testar voz"}
+              </button>
+            </div>
+            {vozMsg && (
+              <p className={`status ${vozMsg.tipo}`} data-testid="voz-status" role="status">
+                {vozMsg.texto}
+              </p>
+            )}
+            <label htmlFor="paciencia">Esperar a criança terminar de falar</label>
+            <select id="paciencia" data-testid="paciencia" value={s.paciencia} onChange={(e) => isPaciencia(e.target.value) && update({ paciencia: e.target.value })}>
+              {PACIENCIAS.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.rotulo}
+                </option>
+              ))}
+            </select>
+            <label className="sw">
+              <input type="checkbox" data-testid="interromper" checked={s.interromper} onChange={(e) => update({ interromper: e.target.checked })} />
+              A criança pode interromper falando
+            </label>
+            <label className="sw">
+              <input type="checkbox" data-testid="legendas" checked={s.legendas} onChange={(e) => update({ legendas: e.target.checked })} />
+              Mostrar legendas na chamada
+            </label>
+          </div>
+        </details>
 
         {p.erro && (
           <div className="erro-box" role="alert" ref={erroRef}>
@@ -280,19 +266,26 @@ export function SetupScreen(p: SetupProps) {
         )}
 
         <button className="btn big" data-testid="iniciar" type="button" onClick={p.onIniciar}>
-          Iniciar ligação
+          Ligar agora
         </button>
-        <div className="inl" style={{ justifyContent: "center", marginTop: 16 }}>
+        <ul className="tips">
+          <li>Ao tocar em Ligar agora, aceite o pedido do microfone. Quando o celular tocar, entregue para a criança atender.</li>
+          <li>Na chamada, segure por 1,5 segundo os três pontinhos (canto de cima) para mandar instruções secretas.</li>
+          <li>No iPhone, tire o aparelho do modo silencioso antes de ligar.</li>
+        </ul>
+        <div className="codigo-salvo">
+          {!pedirCodigo && (
+            <>
+              <span>Código salvo neste aparelho</span>
+              <button type="button" className="btn out" data-testid="codigo-trocar" onClick={p.onTrocarCodigo}>
+                Trocar
+              </button>
+            </>
+          )}
           <button className="btn out" data-testid="abrir-diag" type="button" onClick={p.onAbrirDiag}>
-            Diagnóstico: testar tudo
+            Diagnóstico
           </button>
         </div>
-        <ul className="tips">
-          <li>Depois de tocar em Iniciar, o celular começa a tocar. Entregue para a criança atender.</li>
-          <li>Na chamada, segure por 1,5 segundo o botão de três pontinhos (canto de cima) para abrir as instruções secretas.</li>
-          <li>No iPhone, tire o aparelho do modo silencioso antes de ligar.</li>
-          <li>Toque em “Liberar microfone” antes de entregar o celular, para a criança não ver o pedido do navegador.</li>
-        </ul>
       </div>
     </section>
   );

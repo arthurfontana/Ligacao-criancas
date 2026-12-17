@@ -9,16 +9,11 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
-    "vad:assets": "node scripts/copiar-vad.mjs",
-    "predev": "npm run vad:assets",
-    "prebuild": "npm run vad:assets"
+    "testar:openai": "node --experimental-strip-types scripts/testar-openai.mts"
   },
   "dependencies": {
     "@fontsource/baloo-2": "^5.2.0",
     "@fontsource/nunito": "^5.2.0",
-    "@grpc/grpc-js": "^1.14.7",
-    "@grpc/proto-loader": "^0.8.1",
-    "@ricky0123/vad-web": "^0.0.31",
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

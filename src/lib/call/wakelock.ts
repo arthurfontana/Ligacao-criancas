@@ -1,6 +1,6 @@
 // Ambiente do navegador usado pelo controlador (tela acesa, visibilidade, vibração, internet).
 // Injetável: os testes usam um ambiente falso. Nada de acesso a window no topo.
-import { liveSupported } from "./engine";
+import { liveSupported } from "./audio-out";
 
 export interface CallEnv {
   supported(): boolean;

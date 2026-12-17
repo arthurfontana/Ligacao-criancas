@@ -1,22 +1,26 @@
-// Controlador da ligação (navegador): orquestra sessão, toque, saudação, VAD, turnos, voz, interrupção,
-// ferramentas, tempo máximo, reconexão e desligar. Orquestração portada do LiveOverlay do Business Result.
-// Dependências injetáveis (transporte, motor de áudio, voz do aparelho, relógio, ambiente) para os testes.
-import type { Fala, LiveEvent, TurnoMeta } from "@/lib/types";
-import type {
-  CallController,
-  CallError,
-  CallErrorKind,
-  CallOptions,
-  CallState,
-  EndReason,
-  TranscriptItem,
-} from "./api";
-import type { DeviceVoice } from "./device-voice";
-import { shouldInterrupt, type AudioEngine, type EngineCallbacks, type Mic, type MicCallbacks } from "./engine";
-import { ApiError, MSG_REDE } from "./ndjson";
-import { RING_GAP_MS } from "./sounds";
-import { limitarNotas, MAX_NOTAS, type CallTransport } from "./transport";
-import { createTurnRunner, type JobBase, type JobError } from "./turns";
+// Controlador da ligação (navegador). A conversa (detecção de fala, interrupção, voz) é da OpenAI Realtime;
+// aqui: microfone, conexão, toque, atender, eventos → estado da tela, ferramentas, painel dos pais,
+// tempo máximo, reconexão e desligar. Dependências injetáveis (testes em tests/unit/call-controller).
+import type { Fala, ResumoPedido, SessaoPedido, SessaoResposta } from "@/lib/types";
+import type { CallController, CallError, CallErrorKind, CallOptions, CallState, EndReason, TranscriptItem } from "./api";
+import type { AudioOut } from "./audio-out";
+import { ApiError, MSG_REDE, type RealtimeLink, type ServerEvent } from "./link";
+import {
+  ATENDEU,
+  GOODBYE_INSTR,
+  VOLTOU,
+  cancelar,
+  instrucaoAgora,
+  instrucaoDepois,
+  itemCrianca,
+  itemSistema,
+  legendaDe,
+  lerDesfecho,
+  limparSaida,
+  responder,
+  resultadoFerramenta,
+} from "./protocol";
+import { RING_GAP_MS, RING_MS, blip, ringOnce } from "./sounds";
 import type { CallEnv } from "./wakelock";
 
 export type Clock = {
@@ -25,51 +29,32 @@ export type Clock = {
   clearTimeout(id: unknown): void;
 };
 
+export type Conexao = { link: RealtimeLink; resposta: SessaoResposta };
+
 export type CallDeps = {
-  transport: CallTransport;
-  /** Chamado de forma SÍNCRONA no começo de prepare()/startRinging() (gesto do usuário). */
-  createAudio(cb: EngineCallbacks): AudioEngine;
-  device: DeviceVoice;
+  /** Chamado de forma SÍNCRONA no começo de prepare() (gesto do usuário). */
+  createAudio(): AudioOut;
+  getMic(): Promise<MediaStream>;
+  /** POST /api/sessao com a oferta SDP + WebRTC (ou o simulador). Rejeita com ApiError. */
+  connect(pedido: Omit<SessaoPedido, "sdp">, mic: MediaStream, audio: AudioOut): Promise<Conexao>;
+  summary(pedido: ResumoPedido): Promise<string>;
   clock: Clock;
   env: CallEnv;
 };
 
-// ---- Textos e tempos ----
-export const GOODBYE_INSTR =
-  "Despeça-se agora com muito carinho, deseje feliz Natal (ou uma boa noite, se não for o Papai Noel) e chame a ferramenta encerrar_ligacao.";
-export const REPEAT_INSTR = "A criança falou, mas não deu para entender: peça com carinho para ela repetir.";
-export const RECONNECT_DELAY_MS = 1500;
-export const CLOSE_DELAY_MS = 1600;
+// ---- Tempos ----
 export const ANSWER_DELAY_MS = 350; // deixa o "blip" de atender soar antes da saudação
-export const HARD_STOP_EXTRA_MS = 30_000;
-export const EMPTY_LONG_MS = 1200;
+export const CLOSE_DELAY_MS = 1600; // aceno depois da despedida
+export const HARD_STOP_EXTRA_MS = 30_000; // corte de segurança depois do tempo máximo
+export const RECONNECT_DELAY_MS = 1500;
+/** Sem resposta depois que a criança parou de falar: volta a "ouvindo" (o modelo achou que ela não terminou). */
+export const AGUARDO_MAX_MS = 9000;
 const LOG_MAX = 400;
-
-type Seg = { id: number; text: string; audio: boolean; device: boolean; started: boolean };
-
-type Job = JobBase & {
-  id: number;
-  wav?: Uint8Array;
-  wavMs?: number;
-  texto?: string;
-  instrucao?: string;
-  paisCommitted?: boolean;
-  base?: Fala[];
-  segs: Seg[];
-  fallback: boolean;
-  encerrar: boolean;
-  ended: boolean;
-  cut: boolean;
-  trId?: number;
-  histIdx?: number;
-  t0: number;
-  tReply?: number;
-  tAudio?: number;
-};
-
-type Held = { kind: "a"; seg: Seg; pcm: string } | { kind: "d"; seg: Seg };
+const NIVEL_MIN = 0.004;
 
 const nomeDe = (o: CallOptions) => (o.cfg.personagem.tipo === "foto" ? o.cfg.personagem.nome : "O Papai Noel");
+const hora = (ms: number) => new Date(ms).toISOString().slice(11, 23);
+const seg = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 function initialState(): CallState {
   return {
@@ -85,63 +70,64 @@ function initialState(): CallState {
     error: null,
     reconnecting: false,
     greetingReady: false,
-    deviceVoice: false,
     maxMinutos: 10,
     endReason: null,
+    simulado: false,
   };
 }
 
-export function createCallController(opts: CallOptions, deps: CallDeps): CallController {
-  const { transport, device, clock, env } = deps;
-  const listeners = new Set<(s: CallState) => void>();
-  let st: CallState = initialState();
-  const lines: string[] = [];
+type Resp = { id: string; trId: number | null; texto: string; despedida: boolean };
+/** Quantas vezes, no fim do tempo, pedimos a despedida de novo (se a criança cortou ou o modelo seguiu conversando). */
+const DESPEDIDAS_MAX = 3;
 
-  // ---- Estado interno ----
+export function createCallController(opts: CallOptions, deps: CallDeps): CallController {
+  const { clock, env } = deps;
+  const listeners = new Set<(s: CallState) => void>();
+  const lines: string[] = [];
+  let st: CallState = initialState();
+  let trSeq = 0;
+
+  // ---- estado interno ----
   let closed = false;
-  let audio: AudioEngine | null = null;
-  let mic: Mic | null = null;
-  let token: string | null = null;
-  let voz = opts.voz;
+  let audio: AudioOut | null = null;
+  let mic: MediaStream | null = null;
+  let link: RealtimeLink | null = null;
+  let geracao = 0; // ignora eventos de uma conexão antiga (depois de reconectar)
+  let token = "";
   let maxMs = 10 * 60_000;
   let prepareP: Promise<void> | null = null;
-  let prepareAc: AbortController | null = null;
-  let answered = false; // a criança tocou em Atender
-  let wantAnswer = false; // Atender antes de o prepare terminar
-  let outputOpen = false; // a saída já toca (depois do blip de atender); antes disso, guarda
-  let held: Held[] = [];
-  let deviceQ: Seg[] = [];
-  let devBusy = false;
-  let outJob: Job | null = null; // pedido cuja resposta está saindo (ou saiu por último)
-  let visible = true;
-  let speechStartAudible = false;
-  let interruptedThisSpeech = false;
-  let emptyCount = 0;
-  let asrErrors = 0;
-  let closingPending = false;
-  let goodbyeDone = false;
-  let goodbyePending = false;
+  let answered = false;
+  let wantAnswer = false;
+  let wantRing = false;
   let ringing = false;
-  let ringTimer: unknown = null;
+  let reconectando = false;
+  // conversa
+  let resp: Resp | null = null; // resposta atual (ou a última, para marcar a parte não ouvida)
+  let responding = false; // entre response.created e response.done
+  let audible = false; // o áudio do personagem está saindo (output_audio_buffer.started → stopped)
+  let crianca = false; // a criança está falando (VAD da OpenAI)
+  let aguardando = false; // pedimos (ou a criança terminou) e a resposta ainda não começou
+  let pendingEnd = false; // encerrar_ligacao: fecha quando a fala terminar
+  let despedidaPendente = false; // tempo acabando: pede a despedida quando ele terminar de falar
+  let tempoEsgotado = false; // passou do aviso de tempo: toda resposta que não for despedida leva a pedir de novo
+  let despedidaPedida = false; // a próxima resposta é a despedida que pedimos
+  let despedidas = 0;
+  let falhas = 0;
+  const userItems = new Map<string, number>(); // item_id da OpenAI → id na transcrição
+  let falandoDesde = 0;
+  let ultimoNivel = 0;
+  // temporizadores e recursos
+  const timers = new Set<unknown>();
+  let ringT: unknown = null;
+  let aguardoT: unknown = null;
   let releaseWake: (() => void) | null = null;
   let unsubVis: (() => void) | null = null;
-  let errorSource: "prepare" | "job" | null = null;
-  let failedJob: Job | null = null;
-  let jobSeq = 0;
-  let segSeq = 0;
-  let trSeq = 0;
-  const history: Fala[] = [];
-  const segs = new Map<number, Seg>();
-  const timers = new Set<unknown>();
-  const t00 = clock.now();
 
-  // ---- Utilidades ----
+  // ---- utilidades ----
   function log(s: string) {
-    const ms = clock.now() - t00;
-    lines.push(`[${(ms / 1000).toFixed(2).padStart(7)} s] ${s}`);
+    lines.push(`${hora(clock.now())} ${s}`);
     if (lines.length > LOG_MAX) lines.splice(0, lines.length - LOG_MAX);
   }
-
   function later(ms: number, fn: () => void): unknown {
     const id = clock.setTimeout(() => {
       timers.delete(id);
@@ -155,811 +141,561 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
     clock.clearTimeout(id);
     timers.delete(id);
   }
-
-  const audible = () => !!audio?.playing() || devBusy;
-  const streaming = () =>
-    outputOpen && !!outJob && !outJob.ended && !outJob.aborted && !outJob.silenced && outJob.segs.length > 0;
-  const talking = () => audible() || deviceQ.length > 0 || streaming();
-
-  function computeMode(s: CallState): CallState["mode"] {
-    if (s.phase !== "conectado") return "pausado";
-    if (s.error || !visible) return "pausado";
-    if (talking()) return "falando";
-    if (runner.busy() || !outputOpen) return "pensando";
-    if (s.muted) return "pausado";
-    return "ouvindo";
-  }
-
-  function syncMic() {
-    if (!mic) return;
-    const want = outputOpen && st.phase === "conectado" && !st.muted && !st.error && visible && !closed;
-    if (want && !mic.listening()) mic.resume();
-    else if (!want && mic.listening()) mic.pause();
-  }
-
-  /** Aplica mudanças, recalcula o modo, sincroniza o microfone e avisa quem assina (se mudou algo). */
-  function update(p: Partial<CallState> = {}) {
-    const next = { ...st, ...p };
-    next.mode = computeMode(next);
-    const changed = (Object.keys(next) as (keyof CallState)[]).some((k) => next[k] !== st[k]);
-    st = next;
-    if (!closed) syncMic();
-    if (!changed) return;
-    for (const fn of [...listeners]) {
+  function emit() {
+    const snap = st;
+    for (const fn of listeners) {
       try {
-        fn(st);
+        fn(snap);
       } catch {
-        /* um assinante com erro não derruba a ligação */
+        /* uma tela com erro não derruba a ligação */
       }
     }
   }
-
-  // ---- Transcrição ----
+  function computeMode(): CallState["mode"] {
+    if (st.phase !== "conectado" && st.phase !== "encerrando") return "pausado";
+    if (st.error || st.reconnecting) return "pausado";
+    if (audible) return "falando";
+    if (crianca) return "ouvindo";
+    if (responding || aguardando) return "pensando";
+    return "ouvindo";
+  }
+  function update(p: Partial<CallState> = {}) {
+    st = { ...st, ...p };
+    st.mode = computeMode();
+    emit();
+  }
   function addTr(role: TranscriptItem["role"], text: string): number {
-    const item: TranscriptItem = { id: ++trSeq, role, text };
-    st = { ...st, transcript: [...st.transcript, item] };
-    return item.id;
+    const id = ++trSeq;
+    st = { ...st, transcript: [...st.transcript, { id, role, text }] };
+    return id;
   }
   function editTr(id: number, fn: (i: TranscriptItem) => TranscriptItem) {
     st = { ...st, transcript: st.transcript.map((i) => (i.id === id ? fn(i) : i)) };
   }
-  function insertTrAfter(id: number, role: TranscriptItem["role"], text: string, unheard: boolean) {
-    const item: TranscriptItem = { id: ++trSeq, role, text, ...(unheard ? { unheard: true } : {}) };
-    const i = st.transcript.findIndex((x) => x.id === id);
-    const arr = [...st.transcript];
-    arr.splice(i < 0 ? arr.length : i + 1, 0, item);
-    st = { ...st, transcript: arr };
+  function removeTr(id: number) {
+    st = { ...st, transcript: st.transcript.filter((i) => i.id !== id) };
   }
-
-  const joinSegs = (list: Seg[]) =>
-    list
-      .map((s) => s.text)
-      .filter(Boolean)
-      .join(" ");
-
-  // ---- Erros ----
-  function callError(kind: CallErrorKind, message: string): CallError {
-    const retryable = kind === "provedor" || kind === "rede" || kind === "microfone";
-    return { kind, message, retryable };
-  }
-
-  function errorForJob(job: Job, e: JobError): CallError {
-    if (e.stage === "auth" || e.stage === "limite") return callError("limite", e.message);
-    if (job.kind === "abertura") {
-      const msg = e.stage === "rede" ? MSG_REDE : `${nomeDe(opts)} não conseguiu atender agora. Tente de novo em instantes.`;
-      return callError("provedor", msg);
-    }
-    if (e.stage === "rede") return callError("rede", e.message || MSG_REDE);
-    return callError("provedor", e.message);
-  }
-
-  // ---- Saída (voz do servidor e voz do aparelho) ----
-  function segStarted(seg: Seg) {
-    if (closed || seg.started) return;
-    seg.started = true;
-    update({ caption: seg.text });
-  }
-
-  function sinkAudio(seg: Seg, pcm: string) {
-    if (!outputOpen) held.push({ kind: "a", seg, pcm });
-    else audio?.enqueue(pcm, seg.id);
-  }
-  function sinkDevice(seg: Seg) {
-    if (seg.device) return;
-    seg.device = true;
-    if (!outputOpen) held.push({ kind: "d", seg });
-    else {
-      deviceQ.push(seg);
-      drainDevice();
-    }
-  }
-
-  function drainDevice() {
-    if (closed || !outputOpen || devBusy || audio?.playing()) return;
-    const seg = deviceQ.shift();
-    if (!seg) return;
-    devBusy = true;
-    device.speak(seg.text, {
-      tom: opts.tom,
-      onStart: () => segStarted(seg),
-      onEnd: () => {
-        if (closed) return;
-        segStarted(seg); // terminou sem onstart (alguns navegadores): conta como ouvida
-        devBusy = false;
-        drainDevice();
-        update();
-        checkTalkDone();
-      },
-    });
-    update();
-  }
-
-  /** A parte da resposta que não tocou fica cinza na transcrição e sai do histórico. */
-  function cutJob(job: Job) {
-    if (job.cut) return;
-    job.cut = true;
-    const heard = job.segs.filter((s) => s.started);
-    const unheard = job.segs.filter((s) => !s.started);
-    if (!unheard.length || job.trId === undefined) return;
-    const heardText = joinSegs(heard);
-    if (!heardText) editTr(job.trId, (i) => ({ ...i, unheard: true }));
-    else {
-      editTr(job.trId, (i) => ({ ...i, text: heardText }));
-      insertTrAfter(job.trId, "assistant", joinSegs(unheard), true);
-    }
-    if (job.histIdx !== undefined) {
-      if (heardText) history[job.histIdx] = { role: "assistant", content: heardText };
-      else if (job.histIdx === history.length - 1) {
-        history.pop();
-        job.histIdx = undefined;
-      }
-    }
-  }
-
-  /** Para tudo o que está saindo (barge-in, fala disso agora, reconexão, erro, desligar). */
-  function stopOutput(why: string) {
-    const had = talking() || held.length > 0;
-    audio?.stopPlayback();
-    if (devBusy || deviceQ.length) device.cancel();
-    devBusy = false;
-    deviceQ = [];
-    held = [];
-    if (outJob && outJob.segs.length) cutJob(outJob);
-    if (had) log(`saída parada (${why})`);
-    st = { ...st, caption: "" };
-  }
-
-  function checkTalkDone() {
-    if (closed || talking()) return;
-    if (st.caption) update({ caption: "" });
-    if (closingPending && st.phase === "conectado") beginClosing();
-    else if (goodbyePending && !runner.busy()) autoGoodbye();
-  }
-
-  // ---- Pedidos ----
-  function newJob(kind: Job["kind"], extra: Partial<Job> = {}): Job {
-    return {
-      id: ++jobSeq,
-      kind,
-      silenced: false,
-      aborted: false,
-      segs: [],
-      fallback: false,
-      encerrar: false,
-      ended: false,
-      cut: false,
-      t0: clock.now(),
-      ...extra,
-    };
-  }
-
-  async function* noEvents(): AsyncGenerator<LiveEvent> {
-    yield { t: "end" };
-  }
-
-  function buildMeta(job: Job): { meta: TurnoMeta; wav: Uint8Array | null } | null {
-    const base = job.base ?? [];
-    const meta: TurnoMeta = {
-      action: job.kind,
-      token: token ?? "",
-      cfg: opts.cfg,
-      voz,
-      messages: base,
-      ...(st.notas.length ? { notas: limitarNotas(st.notas) } : {}),
-    };
-    switch (job.kind) {
-      case "abertura":
-        return { meta: { ...meta, messages: [] }, wav: null };
-      case "turno":
-        if (job.heard === undefined) return { meta, wav: job.wav ?? null };
-        if (!job.heard.trim()) return null; // já se sabe que não entendeu: nada a responder
-        return { meta: { ...meta, action: "responder", messages: [...base, { role: "user", content: job.heard }] }, wav: null };
-      case "texto":
-        if (job.heard === undefined) return { meta: { ...meta, texto: job.texto ?? "" }, wav: null };
-        return {
-          meta: { ...meta, action: "responder", messages: [...base, { role: "user", content: job.heard || job.texto || "" }] },
-          wav: null,
-        };
-      case "responder":
-        return { meta: { ...meta, ...(job.instrucao ? { instrucao: job.instrucao } : {}) }, wav: null };
-    }
-  }
-
-  function startJob(job: Job, attempt: number, signal: AbortSignal): AsyncIterable<LiveEvent> {
-    if (attempt === 0) {
-      job.base = history.slice();
-      if (job.instrucao && !job.paisCommitted) {
-        history.push({ role: "pais", content: job.instrucao });
-        job.paisCommitted = true;
-      }
-    }
-    job.t0 = clock.now();
-    job.tReply = job.tAudio = undefined;
-    const built = buildMeta(job);
-    log(`pedido #${job.id} ${job.kind}${attempt ? " (nova tentativa)" : ""}${job.wavMs ? `, fala de ${Math.round(job.wavMs)} ms` : ""}`);
-    if (!built) return noEvents();
-    return transport.turno(built.meta, built.wav, signal);
-  }
-
-  function onEvent(job: Job, ev: LiveEvent) {
-    if (closed) return;
-    const dt = () => Math.round(clock.now() - job.t0);
-    switch (ev.t) {
-      case "heard": {
-        const text = ev.text.trim();
-        log(`#${job.id} ouviu ${text.length} caracteres em ${dt()} ms`);
-        if (text) {
-          emptyCount = 0;
-          asrErrors = 0;
-          history.push({ role: "user", content: text });
-          if (job.kind === "turno") addTr("user", text);
-          update();
-        } else if (job.kind === "turno" && (job.wavMs ?? 0) > EMPTY_LONG_MS) {
-          emptyCount++;
-          if (emptyCount >= 2) {
-            emptyCount = 0;
-            log("duas falas sem entender: pedindo para repetir");
-            addTr("aviso", "Não deu para entender a criança: pedindo para ela repetir.");
-            runner.push(newJob("responder", { instrucao: REPEAT_INSTR }));
-            update();
-          }
-        }
-        return;
-      }
-      case "reply": {
-        const text = ev.text.trim();
-        if (!text) return;
-        if (job.tReply === undefined) {
-          job.tReply = clock.now();
-          log(`#${job.id} 1ª frase em ${dt()} ms`);
-        }
-        const seg: Seg = { id: ++segSeq, text, audio: false, device: false, started: false };
-        segs.set(seg.id, seg);
-        job.segs.push(seg);
-        if (outJob !== job) outJob = job;
-        if (job.trId === undefined) job.trId = addTr("assistant", text);
-        else editTr(job.trId, (i) => ({ ...i, text: `${i.text} ${text}` }));
-        if (job.fallback) sinkDevice(seg);
-        if (job.kind === "abertura" && job.fallback) st = { ...st, greetingReady: true };
-        update();
-        return;
-      }
-      case "audio": {
-        let seg = job.segs.at(-1);
-        if (!seg) {
-          seg = { id: ++segSeq, text: "", audio: false, device: false, started: false };
-          segs.set(seg.id, seg);
-          job.segs.push(seg);
-          outJob = job;
-        }
-        if (seg.device) return; // essa frase já foi para a voz do aparelho
-        if (job.tAudio === undefined) {
-          job.tAudio = clock.now();
-          log(`#${job.id} 1º áudio em ${dt()} ms`);
-        }
-        seg.audio = true;
-        sinkAudio(seg, ev.pcm);
-        update({
-          ...(job.kind === "abertura" ? { greetingReady: true } : {}),
-          ...(st.deviceVoice ? { deviceVoice: false } : {}),
-        });
-        return;
-      }
-      case "tts-fallback": {
-        log(`#${job.id} voz do servidor falhou: usando a voz do aparelho`);
-        job.fallback = true;
-        for (const s of job.segs) if (!s.audio) sinkDevice(s);
-        update({ deviceVoice: true, ...(job.kind === "abertura" && job.segs.length ? { greetingReady: true } : {}) });
-        return;
-      }
-      case "tool": {
-        if (ev.name === "anotar_pedido") {
-          const d = ev.descricao.trim();
-          log(`#${job.id} pedido anotado`);
-          if (d && !st.pedidos.includes(d)) update({ pedidos: [...st.pedidos, d] });
-        } else if (ev.name === "encerrar_ligacao") {
-          log(`#${job.id} personagem pediu para encerrar`);
-          job.encerrar = true;
-        }
-        return;
-      }
-      default:
-        return;
-    }
-  }
-
-  function commitReply(job: Job, onlyHeard: boolean) {
-    const list = onlyHeard ? job.segs.filter((s) => s.started) : job.segs;
-    const text = joinSegs(list);
-    if (text && job.histIdx === undefined) {
-      history.push({ role: "assistant", content: text });
-      job.histIdx = history.length - 1;
-    }
-  }
-
-  const runner = createTurnRunner<Job>({
-    start: startJob,
-    onEvent,
-    onEnd(job) {
-      if (closed) return;
-      job.ended = true;
-      commitReply(job, job.cut);
-      log(`#${job.id} fim em ${Math.round(clock.now() - job.t0)} ms`);
-      const patch: Partial<CallState> = { reconnecting: false };
-      if (job.kind === "abertura") patch.greetingReady = true;
-      if (job.encerrar) closingPending = true;
-      if (job.kind === "turno" && job.heard === "") asrErrors = 0;
-      update(patch);
-      checkTalkDone();
-    },
-    onCancel(job) {
-      if (closed) return;
-      job.ended = true;
-      if (job.instrucao && !job.paisCommitted) {
-        history.push({ role: "pais", content: job.instrucao });
-        job.paisCommitted = true;
-      }
-      if (job.segs.length) {
-        cutJob(job);
-        commitReply(job, true);
-      }
-      update();
-    },
-    onRetrying(job, e) {
-      if (closed) return;
-      log(`#${job.id} falhou (${e.stage}): tentando de novo em ${RECONNECT_DELAY_MS} ms`);
-      if (job === outJob || job.segs.length) stopOutput("reconexão");
-      // A nova tentativa refaz a resposta do zero: a parcial fica só na transcrição.
-      job.segs = [];
-      job.trId = undefined;
-      job.cut = false;
-      job.fallback = false;
-      update({ reconnecting: true });
-    },
-    onRecovered(job) {
-      if (closed) return;
-      log(`#${job.id} reconectou`);
-      update({ reconnecting: false });
-    },
-    onFail(job, e) {
-      if (closed) return;
-      job.ended = true;
-      if (job === outJob || job.segs.length) stopOutput("erro");
-      log(`#${job.id} falhou de vez (${e.stage})`);
-      if (e.stage === "asr" && job.kind === "turno") {
-        // Transcrição falhou numa fala: segue ouvindo; só avisa os pais se repetir.
-        asrErrors++;
-        if (asrErrors < 2) {
-          update({ reconnecting: false });
-          return;
-        }
-        asrErrors = 0;
-      }
-      errorSource = "job";
-      failedJob = job;
-      update({ reconnecting: false, error: errorForJob(job, e) });
-    },
-    onIdle() {
-      if (closed) return;
-      update();
-      checkTalkDone();
-    },
-    shouldRetry: (_job, e) => e.stage === "rede" || e.stage === "llm" || e.stage === "tts",
-    retryDelayMs: RECONNECT_DELAY_MS,
-    sleep: (ms) => new Promise<void>((r) => void later(ms, r)),
-  });
-
-  // ---- Microfone (VAD) ----
-  const micCb: MicCallbacks = {
-    onSpeechStart() {
-      if (closed) return;
-      speechStartAudible = audible();
-      interruptedThisSpeech = false;
-    },
-    onSpeechProgress(ms) {
-      if (closed || interruptedThisSpeech) return;
-      if (shouldInterrupt({ audible: audible(), bargeIn: opts.interromper, speechMs: ms })) {
-        interruptedThisSpeech = true;
-        log(`interrompido pela criança depois de ${Math.round(ms)} ms de fala`);
-        stopOutput("interrupção");
-        runner.supersedeCurrent();
-        update();
-      }
-    },
-    onMisfire() {
-      /* fala curta demais: nada a fazer */
-    },
-    onSpeech(wav, ms) {
-      if (closed || !outputOpen || st.phase !== "conectado") return;
-      // Eco: começou e terminou com o personagem falando, sem interromper. Uma fala que começou antes da voz
-      // (ex.: durante "pensando") nunca se perde.
-      if (audible() && speechStartAudible && !interruptedThisSpeech) {
-        log(`fala de ${Math.round(ms)} ms descartada (eco)`);
-        return;
-      }
-      if (talking()) stopOutput("fala nova");
-      runner.preempt(newJob("turno", { wav, wavMs: ms }));
-      update();
-    },
-  };
-
-  // ---- Sons ----
-  function ensureAudio(): AudioEngine | null {
-    if (audio) return audio;
+  const send = (ev: Parameters<RealtimeLink["send"]>[0]) => {
     try {
-      audio = deps.createAudio({
-        onSegmentStart(id) {
-          const seg = segs.get(id);
-          if (seg) segStarted(seg);
-        },
-        onIdle() {
-          if (closed) return;
-          drainDevice();
-          update();
-          checkTalkDone();
-        },
-        log,
-      });
-      audio.setRate(opts.tom);
-    } catch (e) {
-      log(`áudio indisponível: ${(e as Error)?.message ?? e}`);
-      audio = null;
+      link?.send(ev);
+    } catch {
+      /* canal fechando: a reconexão cuida */
     }
-    return audio;
+  };
+  function setMicEnabled(on: boolean) {
+    for (const t of mic?.getAudioTracks() ?? []) t.enabled = on;
+  }
+  const micAberto = () => answered && !st.muted && st.phase === "conectado" && !!link;
+
+  function esperar() {
+    aguardando = true;
+    cancelTimer(aguardoT);
+    aguardoT = later(AGUARDO_MAX_MS, () => {
+      aguardando = false;
+      update();
+    });
   }
 
-  function ringStep() {
-    if (!ringing || closed || !audio) return;
-    const ms = audio.ringOnce();
-    env.vibrate([300, 200, 300]);
-    ringTimer = later(ms + RING_GAP_MS, ringStep);
-  }
-
-  // ---- Preparar / atender ----
-  function failPrepare(err: CallError): never {
-    log(`preparo falhou: ${err.kind}`);
-    ringing = false;
-    cancelTimer(ringTimer);
-    runner.clear();
-    mic?.destroy();
-    mic = null;
-    token = null;
-    errorSource = "prepare";
-    update({ phase: "idle", error: err });
-    throw err;
-  }
-
-  function sessionError(e: unknown): CallError {
+  // ---- erros ----
+  const err = (kind: CallErrorKind, message: string, retryable: boolean): CallError => ({ kind, message, retryable });
+  function erroDeApi(e: unknown, inicial: boolean): CallError {
     if (e instanceof ApiError) {
-      if (e.status === 401 || e.status === 403) return callError("codigo", e.message || "Código de acesso incorreto.");
-      if (e.status === 429) return callError("limite", e.message);
-      if (e.status === 500) return callError("config", e.message);
-      if (e.status === 0) return callError("rede", e.message);
-      return callError("provedor", e.message);
+      if (e.status === 0) return err("rede", e.message || MSG_REDE, true);
+      if (e.status === 401) return inicial ? err("codigo", e.message, true) : err("limite", e.message, false);
+      if (e.status === 429) return err("limite", e.message, true);
+      if (e.status === 500) return err("config", e.message, false);
+      return err("provedor", e.message || `${nomeDe(opts)} não conseguiu atender agora. Tente de novo em instantes.`, true);
     }
-    return callError("rede", MSG_REDE);
+    return err("provedor", `${nomeDe(opts)} não conseguiu atender agora. Tente de novo em instantes.`, true);
   }
-
-  function micError(e: unknown): CallError {
+  function erroDeMic(e: unknown): CallError {
     const name = (e as { name?: string } | null)?.name ?? "";
     if (name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError")
-      return callError(
-        "microfone",
-        "O microfone está bloqueado. Libere o microfone para este site (na área dos pais ou nas configurações do navegador) e tente de novo.",
-      );
-    if (name === "NotFoundError" || name === "OverconstrainedError" || name === "NotReadableError")
-      return callError("microfone", "Não consegui usar o microfone deste aparelho. Feche outros apps que usam o microfone e tente de novo.");
-    return callError("rede", "Não consegui preparar o ouvido da ligação (detector de voz). Verifique a internet e tente de novo.");
+      return err("microfone", "O microfone está bloqueado. Libere o microfone para este site (no cadeado ao lado do endereço) e tente de novo.", true);
+    return err("microfone", "Não encontrei um microfone neste aparelho. Confira e tente de novo.", true);
+  }
+
+  // ---- toque ----
+  function ringStep() {
+    if (!ringing || closed) return;
+    const ctx = audio?.ctx;
+    if (ctx) ringOnce(ctx);
+    env.vibrate([300, 200, 300]);
+    ringT = later(RING_MS + RING_GAP_MS, ringStep);
+  }
+  function startRingNow() {
+    if (ringing || closed || answered) return;
+    ringing = true;
+    if (st.phase === "idle" || st.phase === "preparando") update({ phase: "tocando" });
+    ringStep();
+  }
+
+  // ---- conexão ----
+  function adopt(c: Conexao) {
+    const g = ++geracao;
+    link = c.link;
+    token = c.resposta.token;
+    maxMs = Math.round(c.resposta.maxMinutos * 60_000);
+    c.link.onEvent((ev) => {
+      if (g === geracao && !closed) onEvent(ev);
+    });
+    c.link.onStatus(() => {
+      if (g === geracao && !closed) caiu();
+    });
+    audio?.attach(c.link.audio);
   }
 
   async function doPrepare(): Promise<void> {
-    const a = audio!;
-    prepareAc = new AbortController();
-    const signal = prepareAc.signal;
     const t0 = clock.now();
-    log("preparando: pedindo a sessão");
-    let ses;
-    try {
-      ses = await transport.sessao({ codigo: opts.codigo, cfg: opts.cfg, voz: opts.voz }, signal);
-    } catch (e) {
-      if (closed) return;
-      failPrepare(sessionError(e));
+    if (!env.supported()) {
+      const e = err("suporte", "Este navegador não consegue fazer a ligação. Use o Chrome no Android ou o Safari no iPhone, atualizados.", false);
+      update({ error: e });
+      throw e;
     }
-    if (closed) return;
-    token = ses.token;
-    voz = ses.voz || opts.voz;
-    maxMs = Math.max(6_000, ses.maxMinutos * 60_000);
-    log(`sessão aceita em ${Math.round(clock.now() - t0)} ms (máximo ${ses.maxMinutos} min)`);
-    update({ maxMinutos: ses.maxMinutos });
-
-    // A saudação é pedida já (enquanto toca) e fica guardada até o Atender.
-    runner.push(newJob("abertura"));
-
-    const t1 = clock.now();
+    audio = deps.createAudio(); // síncrono, ainda dentro do toque
+    if (st.phase === "idle") update({ phase: "preparando" });
     try {
-      const m = await a.openMic(micCb, { silencioMs: opts.silencioMs });
-      if (closed) {
-        m.destroy();
+      mic = await deps.getMic();
+    } catch (e) {
+      const ce = erroDeMic(e);
+      log("microfone recusado");
+      update({ error: ce });
+      throw ce;
+    }
+    if (closed) return void mic.getTracks().forEach((t) => t.stop());
+    setMicEnabled(false); // mudo até atender: o toque não pode virar "fala"
+    log(`microfone aberto em ${seg(clock.now() - t0)}`);
+    if (wantRing) startRingNow();
+    let c: Conexao;
+    try {
+      c = await deps.connect({ codigo: opts.codigo, cfg: opts.cfg, voz: opts.voz }, mic, audio);
+    } catch (e) {
+      const ce = erroDeApi(e, true);
+      log(`sessão recusada (${e instanceof ApiError ? e.status : "?"})`);
+      update({ error: ce });
+      throw ce;
+    }
+    if (closed) return void c.link.close();
+    adopt(c);
+    log(`conectado à ${c.resposta.simulado ? "simulação" : c.resposta.modelo} em ${seg(clock.now() - t0)}`);
+    update({ greetingReady: true, maxMinutos: c.resposta.maxMinutos, simulado: c.resposta.simulado });
+    if (wantAnswer) cumprimentar();
+  }
+
+  function cumprimentar() {
+    if (closed || !link) return;
+    wantAnswer = false;
+    setMicEnabled(micAberto());
+    send(itemSistema(ATENDEU));
+    send(responder());
+    esperar();
+    log("saudação pedida");
+    update();
+  }
+
+  function caiu() {
+    if (closed || st.phase === "encerrando") return;
+    log("a conexão caiu: tentando de novo");
+    reconectar(RECONNECT_DELAY_MS);
+  }
+
+  function reconectar(delay: number) {
+    if (reconectando || closed || !mic || !audio || !token) return;
+    reconectando = true;
+    geracao++;
+    try {
+      link?.close();
+    } catch {
+      /* já fechado */
+    }
+    link = null;
+    audible = false;
+    responding = false;
+    aguardando = false;
+    update({ reconnecting: true, caption: "", error: null });
+    later(delay, async () => {
+      try {
+        const c = await deps.connect({ token, cfg: opts.cfg, voz: opts.voz, historico: falas(), notas: st.notas }, mic!, audio!);
+        if (closed) return void c.link.close();
+        adopt(c);
+        log("reconectado");
+        reconectando = false;
+        update({ reconnecting: false, greetingReady: true });
+        if (answered && st.phase === "conectado") {
+          setMicEnabled(micAberto());
+          send(itemSistema(VOLTOU));
+          send(responder());
+          esperar();
+          update();
+        }
+      } catch (e) {
+        reconectando = false;
+        log(`reconexão falhou (${e instanceof ApiError ? e.status : "?"})`);
+        update({ reconnecting: false, error: erroDeApi(e, false) });
+      }
+    });
+  }
+
+  // ---- eventos da OpenAI ----
+  function upsertFala() {
+    if (!resp) return;
+    const texto = resp.texto.trim();
+    if (!texto) return;
+    if (resp.trId == null) resp.trId = addTr("assistant", texto);
+    else editTr(resp.trId, (i) => ({ ...i, text: texto }));
+  }
+  function marcarNaoOuvida() {
+    if (resp?.trId != null) editTr(resp.trId, (i) => ({ ...i, unheard: true }));
+  }
+
+  function onEvent(ev: ServerEvent) {
+    switch (ev.type) {
+      case "session.created":
+        log("sessão aberta");
+        break;
+      case "input_audio_buffer.speech_started":
+        crianca = true;
+        if (audible && opts.voz.interromper) log("interrompido pela criança");
+        update();
+        break;
+      case "input_audio_buffer.speech_stopped":
+        crianca = false;
+        esperar();
+        update();
+        break;
+      case "input_audio_buffer.committed": {
+        const itemId = String(ev.item_id ?? "");
+        if (itemId && !userItems.has(itemId)) {
+          userItems.set(itemId, addTr("user", "…"));
+          update();
+        }
+        break;
+      }
+      case "conversation.item.input_audio_transcription.completed": {
+        const itemId = String(ev.item_id ?? "");
+        const texto = String(ev.transcript ?? "").trim();
+        const id = userItems.get(itemId);
+        if (id == null) {
+          if (texto) addTr("user", texto);
+        } else if (texto) editTr(id, (i) => ({ ...i, text: texto }));
+        else removeTr(id);
+        update();
+        break;
+      }
+      case "conversation.item.input_audio_transcription.failed": {
+        const id = userItems.get(String(ev.item_id ?? ""));
+        if (id != null) editTr(id, (i) => ({ ...i, text: "(não deu para transcrever)" }));
+        update();
+        break;
+      }
+      case "response.created": {
+        const r = (ev.response ?? {}) as { id?: string };
+        responding = true;
+        aguardando = false;
+        cancelTimer(aguardoT);
+        resp = { id: r.id ?? "", trId: null, texto: "", despedida: despedidaPedida };
+        despedidaPedida = false;
+        update();
+        break;
+      }
+      case "response.output_audio_transcript.delta":
+        if (resp) {
+          resp.texto += String(ev.delta ?? "");
+          upsertFala();
+          update(audible ? { caption: legendaDe(resp.texto) } : {});
+        }
+        break;
+      case "response.output_audio_transcript.done":
+        if (resp && typeof ev.transcript === "string") {
+          resp.texto = ev.transcript;
+          upsertFala();
+          update(audible ? { caption: legendaDe(resp.texto) } : {});
+        }
+        break;
+      case "output_audio_buffer.started":
+        audible = true;
+        falandoDesde = clock.now();
+        update({ caption: legendaDe(resp?.texto ?? "") });
+        break;
+      case "output_audio_buffer.stopped":
+        audible = false;
+        update({ caption: "" });
+        depoisDeFalar(true);
+        break;
+      case "output_audio_buffer.cleared":
+        audible = false;
+        marcarNaoOuvida();
+        update({ caption: "" });
+        depoisDeFalar(false);
+        break;
+      case "response.done":
+        responding = false;
+        respostaFeita(ev);
+        break;
+      case "error": {
+        const e = (ev.error ?? {}) as { code?: string; type?: string };
+        log(`aviso da OpenAI: ${e.code ?? e.type ?? "erro"}`);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  function respostaFeita(ev: ServerEvent) {
+    const d = lerDesfecho(ev);
+    if (d.status === "failed") {
+      falhas++;
+      log(`resposta falhou${d.motivo ? `: ${d.motivo}` : ""}`);
+      if (falhas >= 2) {
+        update({ error: err("provedor", `${nomeDe(opts)} não conseguiu responder agora.`, true) });
         return;
       }
-      mic = m;
-    } catch (e) {
-      if (closed) return;
-      failPrepare(micError(e));
+      send(responder());
+      esperar();
+      update();
+      return;
     }
-    log(`microfone e VAD prontos em ${Math.round(clock.now() - t1)} ms`);
-    update({ phase: "tocando" });
-    if (wantAnswer) doAnswer();
+    falhas = 0;
+    if (d.status === "cancelled") {
+      marcarNaoOuvida();
+      log(`resposta cortada${d.motivo ? ` (${d.motivo})` : ""}`);
+    } else if (d.status === "incomplete") log(`resposta incompleta${d.motivo ? ` (${d.motivo})` : ""}`);
+
+    for (const f of d.ferramentas) {
+      if (f.name === "anotar_pedido") {
+        if (!st.pedidos.includes(f.descricao)) st = { ...st, pedidos: [...st.pedidos, f.descricao] };
+        send(resultadoFerramenta(f.callId, { anotado: true }));
+        log("anotar_pedido");
+      } else {
+        pendingEnd = true;
+        log("encerrar_ligacao");
+      }
+    }
+    for (const id of d.outrasChamadas) send(resultadoFerramenta(id, { erro: "ferramenta indisponível" }));
+
+    const eraDespedida = resp?.despedida ?? false;
+    if (!pendingEnd && eraDespedida && d.status === "completed" && d.falou) {
+      // despediu-se mas esqueceu de chamar encerrar_ligacao: encerra assim mesmo, depois da fala
+      pendingEnd = true;
+      log("despedida sem encerrar_ligacao: encerrando");
+    } else if (!pendingEnd && tempoEsgotado && (d.status === "completed" || eraDespedida) && despedidas < DESPEDIDAS_MAX) {
+      // o tempo acabou e ele seguiu conversando (ou a criança cortou a despedida): pede de novo quando puder
+      despedidaPendente = true;
+    }
+
+    if (pendingEnd) {
+      // a fala de despedida já foi gerada; fecha quando o áudio terminar (ou logo, se não houve áudio)
+      later(500, () => !audible && beginClosing());
+    } else if (!d.falou && (d.ferramentas.length || d.outrasChamadas.length) && d.status === "completed") {
+      // chamou uma ferramenta sem falar nada: deixa o personagem continuar a conversa
+      send(responder());
+      esperar();
+    }
+    update();
   }
 
-  function doAnswer() {
-    if (closed || answered) return;
-    answered = true;
-    audio?.blip(true);
-    const now = clock.now();
-    log("atendeu");
-    update({ phase: "conectado", startedAt: now });
+  /** `natural`: a fala terminou sozinha (não foi cortada pela criança, que pode estar falando agora). */
+  function depoisDeFalar(natural: boolean) {
+    if (pendingEnd) return beginClosing();
+    if (natural && despedidaPendente && !responding && !crianca) {
+      despedidaPendente = false;
+      pedirDespedida();
+    }
+  }
+  function pedirDespedida() {
+    despedidas++;
+    pedirAgora(GOODBYE_INSTR);
+    despedidaPedida = true;
+  }
 
-    later(ANSWER_DELAY_MS, openOutput);
+  // ---- painel dos pais ----
+  function interromperFala(por: string) {
+    if (!audible && !responding) return;
+    send(cancelar());
+    send(limparSaida());
+    marcarNaoOuvida();
+    log(`interrompido ${por}`);
+  }
+  function pedirAgora(instrucao: string) {
+    interromperFala("pelos pais");
+    send(itemSistema(instrucaoAgora(instrucao)));
+    send(responder());
+    esperar();
+    update();
+  }
+  const limpar = (t: string) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
+  const conversando = () => !closed && !!link && answered && st.phase === "conectado";
 
-    // Tempo máximo: despedida automática e corte de segurança.
-    const warnAt = maxMs - Math.min(60_000, maxMs / 2);
-    later(warnAt, () => {
-      log("tempo quase no fim: despedida automática");
-      autoGoodbye();
-    });
-    later(maxMs + HARD_STOP_EXTRA_MS, () => {
-      log("tempo máximo: desligando");
-      hangup("tempo");
-    });
-
-    // Tela acesa (de novo ao voltar a ficar visível) e microfone pausado com a aba escondida.
-    acquireWake();
-    unsubVis = env.onVisibility((v) => {
-      if (closed) return;
-      visible = v;
-      log(v ? "aba visível" : "aba escondida");
-      if (v) acquireWake();
+  // ---- tempo ----
+  function agendarTempo() {
+    const aviso = maxMs - Math.min(60_000, maxMs / 2);
+    later(aviso, () => {
+      if (pendingEnd || st.phase !== "conectado") return;
+      log("tempo acabando: pedindo a despedida");
+      st = { ...st, transcript: [...st.transcript, { id: ++trSeq, role: "aviso", text: "Tempo acabando: pedi para se despedir." }] };
+      tempoEsgotado = true;
+      if (audible || responding || crianca) despedidaPendente = true;
+      else pedirDespedida();
       update();
     });
-  }
-
-  function openOutput() {
-    if (closed || outputOpen) return;
-    outputOpen = true;
-    const items = held;
-    held = [];
-    for (const h of items) {
-      if (h.kind === "a") audio?.enqueue(h.pcm, h.seg.id);
-      else deviceQ.push(h.seg);
-    }
-    drainDevice();
-    update();
-    checkTalkDone();
+    later(maxMs + HARD_STOP_EXTRA_MS, () => hangup("tempo"));
   }
 
   function acquireWake() {
     void env.wakeLock().then((rel) => {
-      if (!rel) return;
-      if (closed) return rel();
-      releaseWake?.();
-      releaseWake = rel;
+      if (closed) rel?.();
+      else {
+        releaseWake?.();
+        releaseWake = rel;
+      }
     });
   }
 
   function beginClosing() {
     if (closed || st.phase !== "conectado") return;
-    closingPending = false;
-    log("encerrando (despedida terminou)");
-    update({ phase: "encerrando" });
+    setMicEnabled(false);
+    update({ phase: "encerrando", caption: "" });
     later(CLOSE_DELAY_MS, () => hangup("personagem"));
   }
 
-  function autoGoodbye() {
-    if (closed || goodbyeDone || st.phase !== "conectado") return;
-    if (talking() || runner.busy()) {
-      goodbyePending = true;
-      return;
-    }
-    goodbyePending = false;
-    goodbyeDone = true;
-    addTr("aviso", "Tempo quase no fim: pedindo para o personagem se despedir.");
-    runner.push(newJob("responder", { instrucao: GOODBYE_INSTR }));
-    update();
-  }
-
-  function sayNowImpl(instrucao: string, role: TranscriptItem["role"]) {
-    const text = instrucao.trim().slice(0, 500);
-    if (closed || !text) return;
-    addTr(role, text);
-    stopOutput("instrução dos pais");
-    runner.preempt(newJob("responder", { instrucao: text }));
-    update();
+  function falas(): Fala[] {
+    return st.transcript
+      .filter((t) => t.role !== "aviso" && t.text && t.text !== "…")
+      .map((t) => ({ role: t.role as Fala["role"], content: t.text.slice(0, 1500) }))
+      .slice(-80);
   }
 
   function hangup(reason: EndReason = "crianca") {
     if (closed) return;
-    log(`desligou (${reason})`);
     closed = true;
+    log(`desligou (${reason})`);
     ringing = false;
-    prepareAc?.abort();
-    runner.close();
-    transport.fechar();
-    try {
-      audio?.stopPlayback();
-    } catch {
-      /* ok */
-    }
-    device.cancel();
-    devBusy = false;
-    deviceQ = [];
-    held = [];
-    mic?.destroy();
-    mic = null;
-    audio?.close();
-    for (const id of [...timers]) clock.clearTimeout(id);
+    for (const id of timers) clock.clearTimeout(id);
     timers.clear();
+    try {
+      link?.close();
+    } catch {
+      /* já fechado */
+    }
+    link = null;
+    for (const t of mic?.getTracks() ?? []) t.stop();
+    audio?.close();
     releaseWake?.();
     releaseWake = null;
     unsubVis?.();
-    unsubVis = null;
-    env.vibrate(0);
-    const next: CallState = {
-      ...st,
-      phase: "encerrada",
-      mode: "pausado",
-      endedAt: clock.now(),
-      endReason: reason,
-      caption: "",
-      reconnecting: false,
-    };
-    st = next;
-    for (const fn of [...listeners]) {
-      try {
-        fn(st);
-      } catch {
-        /* ok */
-      }
-    }
+    audible = false;
+    update({ phase: "encerrada", endedAt: clock.now(), endReason: reason, caption: "", reconnecting: false });
   }
 
-  // ---- API pública ----
-  const ctl: CallController = {
+  unsubVis = env.onVisibility((visivel) => {
+    if (visivel && answered && !closed) acquireWake();
+  });
+
+  return {
     getState: () => st,
     subscribe(fn) {
       listeners.add(fn);
       return () => void listeners.delete(fn);
     },
-
     prepare() {
-      if (closed) return Promise.resolve();
-      if (prepareP) return prepareP;
-      if (st.phase !== "idle") return Promise.resolve();
-      // Síncrono, dentro do toque: AudioContext e desbloqueio da voz do aparelho.
-      if (!env.supported()) {
-        const err = callError(
-          "suporte",
-          "Este navegador não tem o que a ligação precisa (microfone e áudio). Use o Chrome no Android ou o Safari no iPhone, atualizados.",
-        );
-        errorSource = "prepare";
-        update({ error: err });
-        return Promise.reject(err);
-      }
-      const a = ensureAudio();
-      if (!a) {
-        const err = callError("suporte", "O áudio deste navegador não está disponível. Atualize o navegador e tente de novo.");
-        errorSource = "prepare";
-        update({ error: err });
-        return Promise.reject(err);
-      }
-      a.resume();
-      device.unlock();
-      errorSource = null;
-      update({ phase: "preparando", error: null });
-      const p = doPrepare().finally(() => {
-        if (prepareP === p) prepareP = null;
-      });
-      prepareP = p;
-      return p;
+      if (!prepareP) prepareP = doPrepare();
+      return prepareP;
     },
-
     startRinging() {
-      if (closed || ringing || answered) return;
-      const a = ensureAudio();
-      if (!a) return;
-      a.resume();
-      ringing = true;
-      log("tocando");
-      ringStep();
+      wantRing = true;
+      if (mic) startRingNow();
+      else if (st.phase === "idle" || st.phase === "preparando") update({ phase: "tocando" });
     },
     stopRinging() {
-      if (!ringing) return;
+      wantRing = false;
       ringing = false;
-      cancelTimer(ringTimer);
-      ringTimer = null;
-      env.vibrate(0);
+      cancelTimer(ringT);
     },
-
     answer() {
       if (closed || answered) return;
-      audio?.resume(); // toque da criança: retoma o áudio se o navegador suspendeu
-      device.unlock();
-      ctl.stopRinging();
-      if (st.phase === "tocando") doAnswer();
-      else wantAnswer = true; // ainda preparando: atende assim que ficar pronto
+      answered = true;
+      wantRing = false;
+      ringing = false;
+      cancelTimer(ringT);
+      audio?.unlock();
+      if (audio?.ctx) blip(audio.ctx, true);
+      update({ phase: "conectado", startedAt: clock.now() });
+      acquireWake();
+      agendarTempo();
+      esperar();
+      if (link) later(ANSWER_DELAY_MS, cumprimentar);
+      else wantAnswer = true;
+      update();
     },
     decline() {
+      log("recusou");
       hangup("recusou");
     },
     hangup,
     setMuted(muted) {
-      if (closed) return;
-      log(muted ? "mudo" : "mudo desligado");
       update({ muted });
+      setMicEnabled(micAberto());
     },
-
     sayNow(instrucao) {
-      sayNowImpl(instrucao, "pais");
+      const t = limpar(instrucao);
+      if (!t || !conversando()) return;
+      addTr("pais", t);
+      pedirAgora(t);
     },
     addNote(instrucao) {
-      const text = instrucao.trim().slice(0, 500);
-      if (closed || !text) return;
-      addTr("pais", text);
-      const notas = [...st.notas, text].slice(-MAX_NOTAS);
-      update({ notas });
+      const t = limpar(instrucao);
+      if (!t || closed) return;
+      st = { ...st, notas: [...st.notas, t].slice(-10) };
+      addTr("pais", `Próximas respostas: ${t}`);
+      send(itemSistema(instrucaoDepois(t)));
+      update();
     },
     askGoodbye() {
-      goodbyeDone = true;
-      goodbyePending = false;
-      sayNowImpl(GOODBYE_INSTR, "pais");
+      if (!conversando()) return;
+      addTr("pais", "Pedir para se despedir");
+      pedirDespedida();
     },
     typeForChild(texto) {
-      const text = texto.trim().slice(0, 500);
-      if (closed || !text) return;
-      addTr("pais", text);
-      stopOutput("digitado pelos pais");
-      runner.preempt(newJob("texto", { texto: text }));
+      const t = limpar(texto);
+      if (!t || !conversando()) return;
+      addTr("user", t);
+      interromperFala("pelo texto dos pais");
+      send(itemCrianca(t));
+      send(responder());
+      esperar();
       update();
     },
     retry() {
       if (closed) return;
-      const err = st.error;
-      if (!err || !err.retryable) return;
-      log(`tentar de novo (${err.kind})`);
-      if (errorSource === "prepare") {
-        update({ error: null });
-        void ctl.prepare().catch(() => {});
-        return;
-      }
-      const f = failedJob;
-      failedJob = null;
-      errorSource = null;
+      if (!link) return reconectar(0);
+      falhas = 0;
       update({ error: null });
-      if (!f) return;
-      // Refaz o pedido com o histórico atual (a fala ouvida e as instruções já estão nele).
-      let job: Job;
-      if (f.kind === "abertura") job = newJob("abertura");
-      else if (f.kind === "turno" && f.heard === undefined) job = newJob("turno", { wav: f.wav, wavMs: f.wavMs });
-      else if (f.kind === "texto" && f.heard === undefined) job = newJob("texto", { texto: f.texto });
-      else job = newJob("responder", { paisCommitted: true });
-      runner.push(job);
+      send(responder());
+      esperar();
       update();
     },
-
-    outputLevel: () => (audio && outputOpen && !closed ? audio.level() : 0),
-    deviceSpeaking: () => devBusy && !closed,
-    durationMs: () => (st.startedAt ? (st.endedAt ?? clock.now()) - st.startedAt : 0),
+    outputLevel() {
+      const l = audio?.level() ?? 0;
+      if (l > NIVEL_MIN) ultimoNivel = clock.now();
+      return l;
+    },
+    simulatedTalk() {
+      const now = clock.now();
+      return audible && now - falandoDesde > 700 && now - ultimoNivel > 700;
+    },
+    durationMs() {
+      if (!st.startedAt) return 0;
+      return (st.endedAt ?? clock.now()) - st.startedAt;
+    },
     async fetchSummary() {
       if (!token) throw new Error("A ligação não chegou a começar.");
       try {
-        const r = await transport.resumo({ token, cfg: opts.cfg, messages: history.slice(), pedidos: st.pedidos });
-        return r.resumo;
+        return await deps.summary({ token, cfg: opts.cfg, messages: falas(), pedidos: st.pedidos });
       } catch (e) {
-        throw new Error(e instanceof Error && e.message ? e.message : "Não consegui preparar o resumo agora.");
+        throw new Error(e instanceof ApiError && e.message ? e.message : "Não consegui preparar o resumo agora.");
       }
     },
     log: () => lines.slice(),
   };
-
-  return ctl;
 }

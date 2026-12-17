@@ -7,26 +7,29 @@ import { VOZ_PADRAO, isVozId } from "@/lib/vozes";
  * o valor pode mudar sem recarregar o código. Nunca registre os valores, só os nomes.
  */
 
-/** Parakeet 1.1b RNNT Multilingual (streaming, com pt-BR). */
-export const PARAKEET_MULTILINGUE = "71203149-d3b7-4460-8231-1be2543a1fca";
-/** Nemotron ASR Streaming do Business Result: só inglês. Se vier copiado de lá, é ignorado. */
-export const NEMOTRON_ASR_INGLES = "bb0837de-8c7b-481f-9ec8-ef5663e9c1fa";
-/** Magpie TTS Multilingual. */
-export const MAGPIE_MULTILINGUE = "877104f7-e885-42b9-8de8-f6e4c6303969";
-export const MODELO_PADRAO = "nvidia/nemotron-3.5-lightning-30b-a3b";
+export const MODELO_PADRAO = "gpt-realtime-2.1-mini";
+/** Transcrição da fala da criança (só para o painel dos pais e o resumo; o modelo de voz ouve o áudio direto). */
+export const TRANSCRICAO_PADRAO = "gpt-transcribe";
+export const RESUMO_PADRAO = "gpt-5.4-mini";
+export type Esforco = "minimal" | "low" | "medium" | "high" | "xhigh";
+const ESFORCOS: Esforco[] = ["minimal", "low", "medium", "high", "xhigh"];
+/** "low": recomendado pela OpenAI para agentes de voz (latência baixa, segue bem as instruções). */
+export const ESFORCO_PADRAO: Esforco = "low";
 
 const env = (k: string) => (process.env[k] ?? "").trim();
+const desligado = (v: string) => /^(off|none|0|nao|não|false)$/i.test(v);
 
 /** Código que os pais digitam. Reserva: a senha do Business Result. */
 export const accessCode = () => env("APP_ACCESS_CODE") || env("APP_PASSWORD");
 
-export const apiKey = () => env("NVIDIA_API_KEY");
+/** Chave da OpenAI. O autor criou GPT_API_KEY; OPENAI_API_KEY (nome padrão) também serve. */
+export const apiKey = () => env("GPT_API_KEY") || env("OPENAI_API_KEY");
 
-/** Provedor simulado: só fora de produção, para E2E e para rodar sem chave. */
+/** Simulador: só fora de produção, para E2E e para rodar sem chave. */
 export const mockOn = () => process.env.LIVE_MOCK === "1" && process.env.VERCEL_ENV !== "production";
 
 /**
- * Segredo que assina a credencial da ligação. Sem AUTH_SECRET, deriva da chave da NVIDIA
+ * Segredo que assina a credencial da ligação. Sem AUTH_SECRET, deriva da chave da OpenAI
  * (a chave nunca sai do servidor, então o derivado também não). No simulado sem chave, um fixo.
  */
 export function authSecret(): string {
@@ -50,25 +53,24 @@ export const santaVoice = () => {
   return isVozId(v) ? v : VOZ_PADRAO;
 };
 
-/** Modelos de texto da conversa em ordem de preferência (lista por vírgula; 404/410 pulam para o próximo). */
-export function liveModels(): string[] {
-  const raw = env("SANTA_MODEL") || env("NVIDIA_LIVE_MODEL") || MODELO_PADRAO;
-  const list = raw.split(",").map((m) => m.trim()).filter(Boolean);
-  return list.length ? list : [MODELO_PADRAO];
+/** Modelo de voz em tempo real. */
+export const realtimeModel = () => env("SANTA_MODEL") || MODELO_PADRAO;
+
+/** Esforço de raciocínio do modelo de voz ("off" para não mandar o campo). */
+export function reasoningEffort(): Esforco | null {
+  const v = env("SANTA_REASONING").toLowerCase();
+  if (desligado(v)) return null;
+  return (ESFORCOS as string[]).includes(v) ? (v as Esforco) : ESFORCO_PADRAO;
 }
 
-let avisouAsrIngles = false;
-export function asrFunctionId(): string {
-  const id = env("NVIDIA_ASR_FUNCTION_ID");
-  if (id === NEMOTRON_ASR_INGLES) {
-    // Copiado do Business Result: aquele transcritor é só inglês. Avisa uma vez e usa o multilíngue.
-    if (!avisouAsrIngles) console.warn("[env] NVIDIA_ASR_FUNCTION_ID aponta para o transcritor em inglês; usando o Parakeet multilíngue.");
-    avisouAsrIngles = true;
-    return PARAKEET_MULTILINGUE;
-  }
-  return id || PARAKEET_MULTILINGUE;
+/** Modelo da transcrição da criança ("off" desliga: o painel mostra só as falas do personagem). */
+export function transcribeModel(): string | null {
+  const v = env("OPENAI_TRANSCRIBE_MODEL");
+  if (desligado(v)) return null;
+  return v || TRANSCRICAO_PADRAO;
 }
 
-export const ttsFunctionId = () => env("NVIDIA_TTS_FUNCTION_ID") || MAGPIE_MULTILINGUE;
+/** Modelo de texto do resumo para os pais. */
+export const summaryModel = () => env("OPENAI_SUMMARY_MODEL") || RESUMO_PADRAO;
 
-export const baseUrl = () => (env("NVIDIA_BASE_URL") || "https://integrate.api.nvidia.com/v1").replace(/\/$/, "");
+export const baseUrl = () => (env("OPENAI_BASE_URL") || "https://api.openai.com/v1").replace(/\/$/, "");

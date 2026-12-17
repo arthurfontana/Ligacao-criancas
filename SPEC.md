@@ -4,6 +4,8 @@ Aplicativo web, para celular primeiro, que simula uma **videochamada ao vivo com
 
 Existe uma versão de referência funcionando como página única: `referencia/papai-noel-referencia.html`. Ela já tem o desenho, a animação, as telas, o prompt do personagem e o painel de diagnóstico. **A limitação dela é a voz**: como roda dentro do Claude, cada fala e cada escuta exige um toque na tela. Este projeto substitui essa parte por uma **conversa de voz contínua (estilo ChatGPT Voice / Gemini Live)**, reaproveitando o endpoint, as chaves e a lógica de conversa ao vivo que já existem no app **Business Result** (app de aula de inglês do mesmo autor).
 
+> **Atualização de dezembro de 2026 (v2):** a conversa passou para a **OpenAI Realtime API** (`gpt-realtime-2.1-mini`, WebRTC, voz `cedar`), e a área dos pais ficou mais curta. Telas, personagem, segurança e testes deste SPEC continuam valendo; a arquitetura e as variáveis atuais estão no `README.md` e no `docs/PLANO.md` (§0–§2). O "VAD com tempo de silêncio" (§6) virou a opção **paciência** (`semantic_vad`).
+
 ---
 
 ## 1. Objetivo e escopo
@@ -56,10 +58,11 @@ Existe uma versão de referência funcionando como página única: `referencia/p
 
 | Variável | Para quê | Padrão |
 |---|---|---|
+| `GPT_API_KEY` | Chave da OpenAI (v2) | obrigatório |
 | `APP_ACCESS_CODE` | Código que os pais digitam uma vez. Impede que o link público gaste as chaves | obrigatório |
 | `CALL_MAX_MINUTES` | Duração máxima de uma ligação | `10` |
-| `SANTA_VOICE` | Voz padrão do provedor | a mais grave e calma disponível |
-| `SANTA_MODEL` | Modelo de tempo real | o mesmo do Business Result |
+| `SANTA_VOICE` | Voz padrão do provedor | `cedar` (v2) |
+| `SANTA_MODEL` | Modelo de tempo real | `gpt-realtime-2.1-mini` (v2) |
 
 Também vale ligar a proteção de implantação da Vercel nas versões de prévia.
 

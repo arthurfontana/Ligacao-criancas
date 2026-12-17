@@ -1,29 +1,29 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { codeMatches, signCallToken, turnoForaDoTempo, verifyCallToken, VALIDADE_EXTRA_MS } from "@/lib/server/auth";
 import {
-  NEMOTRON_ASR_INGLES,
-  PARAKEET_MULTILINGUE,
+  MODELO_PADRAO,
   accessCode,
-  asrFunctionId,
+  apiKey,
   authSecret,
-  liveModels,
   maxMinutes,
   mockOn,
+  realtimeModel,
+  reasoningEffort,
   santaVoice,
-  ttsFunctionId,
+  transcribeModel,
 } from "@/lib/server/env";
 
 const NOMES = [
   "APP_ACCESS_CODE",
   "APP_PASSWORD",
   "AUTH_SECRET",
-  "NVIDIA_API_KEY",
+  "GPT_API_KEY",
+  "OPENAI_API_KEY",
   "CALL_MAX_MINUTES",
   "SANTA_VOICE",
   "SANTA_MODEL",
-  "NVIDIA_LIVE_MODEL",
-  "NVIDIA_ASR_FUNCTION_ID",
-  "NVIDIA_TTS_FUNCTION_ID",
+  "SANTA_REASONING",
+  "OPENAI_TRANSCRIBE_MODEL",
   "LIVE_MOCK",
   "VERCEL_ENV",
 ];
@@ -92,14 +92,14 @@ describe("credencial temporária", () => {
 
   it("segredo: AUTH_SECRET, senão derivado da chave, senão vazio (fora do simulado)", () => {
     expect(authSecret()).toBe("");
-    process.env.NVIDIA_API_KEY = "k";
+    process.env.GPT_API_KEY = "k";
     const derivado = authSecret();
     expect(derivado).toMatch(/^[0-9a-f]{64}$/);
     expect(derivado).not.toContain("k");
     process.env.AUTH_SECRET = "s";
     expect(authSecret()).toBe("s");
     delete process.env.AUTH_SECRET;
-    delete process.env.NVIDIA_API_KEY;
+    delete process.env.GPT_API_KEY;
     process.env.LIVE_MOCK = "1";
     expect(authSecret()).not.toBe("");
   });
@@ -120,31 +120,32 @@ describe("env", () => {
     expect(maxMinutes()).toBe(10);
   });
 
-  it("SANTA_VOICE válido ou PT-BR.Diego", () => {
-    expect(santaVoice()).toBe("PT-BR.Diego");
-    process.env.SANTA_VOICE = "PT-BR.Louise";
-    expect(santaVoice()).toBe("PT-BR.Louise");
-    process.env.SANTA_VOICE = "Magpie-Multilingual.PT-BR.Diego";
-    expect(santaVoice()).toBe("PT-BR.Diego");
+  it("chave: GPT_API_KEY, senão OPENAI_API_KEY", () => {
+    expect(apiKey()).toBe("");
+    process.env.OPENAI_API_KEY = "b";
+    expect(apiKey()).toBe("b");
+    process.env.GPT_API_KEY = "a";
+    expect(apiKey()).toBe("a");
   });
 
-  it("modelos: SANTA_MODEL, depois NVIDIA_LIVE_MODEL, depois o padrão", () => {
-    expect(liveModels()).toEqual(["nvidia/nemotron-3.5-lightning-30b-a3b"]);
-    process.env.NVIDIA_LIVE_MODEL = "b/live";
-    expect(liveModels()).toEqual(["b/live"]);
-    process.env.SANTA_MODEL = "a/x, a/y ,";
-    expect(liveModels()).toEqual(["a/x", "a/y"]);
-  });
-
-  it("ASR: Parakeet multilíngue; o id do Nemotron em inglês é ignorado com aviso", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(asrFunctionId()).toBe(PARAKEET_MULTILINGUE);
-    process.env.NVIDIA_ASR_FUNCTION_ID = NEMOTRON_ASR_INGLES;
-    expect(asrFunctionId()).toBe(PARAKEET_MULTILINGUE);
-    process.env.NVIDIA_ASR_FUNCTION_ID = "outro-id";
-    expect(asrFunctionId()).toBe("outro-id");
-    expect(ttsFunctionId()).toBe("877104f7-e885-42b9-8de8-f6e4c6303969");
-    warn.mockRestore();
+  it("voz, modelo, esforço e transcrição: padrões e valores inválidos", () => {
+    expect(santaVoice()).toBe("cedar");
+    process.env.SANTA_VOICE = "marin";
+    expect(santaVoice()).toBe("marin");
+    process.env.SANTA_VOICE = "PT-BR.Diego"; // voz antiga da NVIDIA
+    expect(santaVoice()).toBe("cedar");
+    expect(realtimeModel()).toBe(MODELO_PADRAO);
+    expect(MODELO_PADRAO).toBe("gpt-realtime-2.1-mini");
+    process.env.SANTA_MODEL = "gpt-realtime-2.1";
+    expect(realtimeModel()).toBe("gpt-realtime-2.1");
+    expect(reasoningEffort()).toBe("low");
+    process.env.SANTA_REASONING = "medium";
+    expect(reasoningEffort()).toBe("medium");
+    process.env.SANTA_REASONING = "off";
+    expect(reasoningEffort()).toBeNull();
+    expect(transcribeModel()).toBe("gpt-transcribe");
+    process.env.OPENAI_TRANSCRIBE_MODEL = "off";
+    expect(transcribeModel()).toBeNull();
   });
 
   it("simulado só fora de produção", () => {

@@ -1,5 +1,7 @@
 # Passo zero: como o Business Result faz a conversa ao vivo
 
+> Histórico (v1). Desde dezembro de 2026 o app usa a OpenAI Realtime API: ver `docs/PLANO.md` e `docs/VOZ.md`.
+
 Estudo do repositório `business-result-app` (branch `main`, merge `feat/conversa-voz`), feito antes de escrever código, como pede o SPEC §2.
 
 ## O que existe lá

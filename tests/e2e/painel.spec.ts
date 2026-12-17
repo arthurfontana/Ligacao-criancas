@@ -37,7 +37,8 @@ test("4. painel secreto: fala disso agora, usar na próxima resposta e pedir par
   await page.getByTestId("digitar").fill("Eu quero um dinossauro verde que ruge");
   await page.getByTestId("digitar-enviar").click();
   s = await esperarEstado(page, (x) => falasDe(x, "assistant").some((t) => t.includes("Lembrei: Fale das renas.")), 10_000, "a nota entrou na resposta seguinte");
-  expect(s.pedidos).toContain("dinossauro verde que ruge");
+  // o pedido chega no fim da resposta (response.done), um pouco depois do texto
+  s = await esperarEstado(page, (x) => x.pedidos.includes("dinossauro verde que ruge"), 5_000, "anotar_pedido");
   await expect(page.getByTestId("pedidos")).toContainText("dinossauro verde que ruge");
 
   // "Pedir para se despedir": o personagem se despede e chama encerrar_ligacao → tela de fim.

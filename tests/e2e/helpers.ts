@@ -87,13 +87,18 @@ export async function prepararAreaDosPais(page: Page, opts: { codigo?: string; v
   await expect(page.getByTestId("nome")).toHaveValue("Lucas");
 }
 
-/** Toca em Iniciar e espera o telefone tocar com a sessão pronta (botão Atender habilitado). */
+/** Abre o bloco recolhido "Voz e ajustes" da área dos pais. */
+export async function abrirAjustes(page: Page) {
+  const bloco = page.getByTestId("ajustes");
+  if (!(await bloco.evaluate((d) => (d as HTMLDetailsElement).open))) await bloco.locator("summary").click();
+}
+
+/** Toca em "Ligar agora" e espera o telefone tocar com a conexão pronta (botão Atender habilitado). */
 export async function iniciar(page: Page) {
   await page.getByTestId("iniciar").click();
   await expect(tela(page)).toHaveAttribute("data-tela", "toque");
   await expect(page.getByTestId("tela-toque")).toBeVisible();
-  // o VAD (modelo Silero + WASM) carrega no primeiro preparo: pode levar alguns segundos
-  await expect(page.getByTestId("atender")).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByTestId("atender")).toBeEnabled({ timeout: 15_000 });
   await esperarEstado(page, (s) => s.phase === "tocando");
 }
 
@@ -132,7 +137,7 @@ export function contarPedidos(page: Page, caminho: string) {
   return { total: () => vistos.length };
 }
 
-/** Injeta o cabeçalho x-mock (falhas do provedor simulado) em todos os pedidos à API. */
+/** Injeta o cabeçalho x-mock (falhas simuladas do servidor: sessao-erro, resumo-erro) em todos os pedidos à API. */
 export async function falharProvedor(page: Page, flags: string) {
   await page.route("**/api/**", (r) => r.continue({ headers: { ...r.request().headers(), "x-mock": flags } }));
 }

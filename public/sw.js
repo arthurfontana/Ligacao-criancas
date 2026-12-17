@@ -1,5 +1,5 @@
 /* Service worker: deixa o app instalável e abre a casca sem internet. A conversa (/api) sempre precisa de internet. */
-const CACHE = "ligacao-v1";
+const CACHE = "ligacao-v2";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (e) => {
@@ -40,7 +40,7 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/vad/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
     return e.respondWith(cacheFirst(req));
   }
   if (req.mode === "navigate") return e.respondWith(page(req));
