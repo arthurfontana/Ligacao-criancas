@@ -97,3 +97,25 @@ export const FERRAMENTA_PEDIDO = "anotar_pedido";
 
 /** Marca das instruções dos pais dentro da conversa (itens de sistema). */
 export const MARCA_PAIS = "[INSTRUÇÃO DOS PAIS]";
+
+/**
+ * POST /api/retrato → retrato realista criado por IA (OpenAI Images), para a foto viva.
+ * - "papai-noel": o rosto do Papai Noel realista (descrição fixa no servidor);
+ * - "descricao": um retrato a partir do nome e da descrição do personagem;
+ * - "foto": deixa realista a foto/desenho enviado (a imagem vai à OpenAI só para isso; nada fica guardado).
+ */
+export type RetratoModo = "papai-noel" | "descricao" | "foto";
+export type RetratoPedido = {
+  codigo: string;
+  modo: RetratoModo;
+  nome?: string;
+  descricao?: string;
+  /** Só no modo "foto": data URL JPEG/PNG/WebP, já reduzida no aparelho (≤ 1600 px). */
+  imagem?: string;
+};
+export type RetratoResposta = {
+  /** data URL (image/jpeg ou image/png). */
+  imagem: string;
+  simulado: boolean;
+  modelo: string;
+};
