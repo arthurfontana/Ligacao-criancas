@@ -3,7 +3,7 @@
 // Peças para deixar um personagem "vivo" (rosto detectado na foto) e para o avatar 3D opcional.
 // Usadas no bloco do Papai Noel realista (área dos pais) e no editor de personagens com foto.
 import { useRef, useState } from "react";
-import { reduzirFoto, salvarAvatar3d, excluirAvatar3d, salvarFoto, salvarRosto } from "@/lib/fotos";
+import { reduzirFoto, salvarAvatar3d, excluirAvatar3d, salvarFoto, salvarRosto, salvarSemRosto } from "@/lib/fotos";
 import { detectarRosto } from "@/lib/rosto/detectar";
 import type { Rosto } from "@/lib/rosto/tipos";
 import { IconCamera } from "./icons";
@@ -35,7 +35,7 @@ export async function procurarRosto(foto: Blob): Promise<{ estado: "ok" | "sem" 
     const rosto = await detectarRosto(foto);
     return rosto ? { estado: "ok", rosto } : { estado: "sem", rosto: null };
   } catch (e) {
-    console.error("[rosto] falha ao detectar", e);
+    console.warn("[rosto] não deu para procurar o rosto agora", e);
     return { estado: "falhou", rosto: null };
   }
 }
@@ -165,6 +165,7 @@ export function RostoRealista({ id, codigo, versao, onMudou, onFaltaCodigo, tem3
     setEstadoLocal("procurando");
     const r = await procurarRosto(foto);
     if (r.rosto) await salvarRosto(id, r.rosto);
+    else if (r.estado === "sem") await salvarSemRosto(id);
     setEstadoLocal(r.estado);
     onMudou();
   }

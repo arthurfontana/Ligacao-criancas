@@ -25,11 +25,11 @@ async function abrir(browser, w, h, query = "", opts = {}, init) {
   page.on("pageerror", (e) => erros.push("pageerror: " + e.message));
   if (init) await page.addInitScript(init);
   await page.goto(URL + query);
-  await page.waitForFunction(() => window.__harness, null, { timeout: 20000 });
+  await page.waitForFunction(() => window.__harness3d, null, { timeout: 20000 });
   return { ctx, page, erros };
 }
 const pronto = (page, t = 60000) =>
-  page.waitForFunction(() => window.__harness.scene.layersReady() >= 1 || window.__harness.estado.falhas.length > 0, null, { timeout: t });
+  page.waitForFunction(() => window.__harness3d.scene.layersReady() >= 1 || window.__harness3d.estado.falhas.length > 0, null, { timeout: t });
 const foto = (page, nome) => page.screenshot({ path: path.join(saida, nome + ".png") });
 
 (async () => {
@@ -40,53 +40,53 @@ const foto = (page, nome) => page.screenshot({ path: path.join(saida, nome + ".p
     const { ctx, page, erros } = await abrir(browser, 390, 844);
     await pronto(page);
     const info = await page.evaluate(() => {
-      const s = window.__harness.scene;
-      return { pronto: s.layersReady(), total: s.layersTotal(), ms: s.rasterMs(), falhas: window.__harness.estado.falhas, canvas: document.querySelectorAll("canvas").length };
+      const s = window.__harness3d.scene;
+      return { pronto: s.layersReady(), total: s.layersTotal(), ms: s.rasterMs(), falhas: window.__harness3d.estado.falhas, canvas: document.querySelectorAll("canvas").length };
     });
     confere("carregou (1/1), sem falha, um canvas", info.pronto === 1 && info.total === 1 && info.falhas.length === 0 && info.canvas === 1, info);
     confere("rasterMs > 0", info.ms > 0, info.ms);
     await page.waitForTimeout(2500);
     await foto(page, "01-retrato-boca-fechada");
-    const repouso = await page.evaluate(() => window.__harness.scene.mouthOpen());
+    const repouso = await page.evaluate(() => window.__harness3d.scene.mouthOpen());
     confere("boca em repouso ~0,04", repouso < 0.08, repouso);
 
-    await page.evaluate(() => { window.__harness.estado.nivel = 0.1; window.__harness.scene.setMode("falando"); });
+    await page.evaluate(() => { window.__harness3d.estado.nivel = 0.1; window.__harness3d.scene.setMode("falando"); });
     await page.waitForTimeout(3000);
-    const aberta = await page.evaluate(() => window.__harness.scene.mouthOpen());
+    const aberta = await page.evaluate(() => window.__harness3d.scene.mouthOpen());
     confere("boca abre com sinal sintético", aberta > 0.6, aberta);
     await foto(page, "02-retrato-boca-aberta");
 
-    await page.evaluate(() => { window.__harness.estado.nivel = 0.03; });
+    await page.evaluate(() => { window.__harness3d.estado.nivel = 0.03; });
     await page.waitForTimeout(2500);
     await foto(page, "03-retrato-boca-meia");
 
-    await page.evaluate(() => { window.__harness.estado.nivel = 0; window.__harness.scene.setMode("pensando"); });
+    await page.evaluate(() => { window.__harness3d.estado.nivel = 0; window.__harness3d.scene.setMode("pensando"); });
     await page.waitForTimeout(4000);
     await foto(page, "04-retrato-pensando");
 
-    await page.evaluate(() => window.__harness.scene.setMode("ouvindo"));
+    await page.evaluate(() => window.__harness3d.scene.setMode("ouvindo"));
     await page.waitForTimeout(4000);
     await foto(page, "05-retrato-ouvindo");
 
-    await page.evaluate(() => { window.__harness.scene.setMode("idle"); window.__harness.scene.wave(6000); });
+    await page.evaluate(() => { window.__harness3d.scene.setMode("idle"); window.__harness3d.scene.wave(6000); });
     await page.waitForTimeout(3200);
     await foto(page, "06-retrato-aceno");
 
-    await page.evaluate(() => { window.__harness.scene.setMode("falando"); window.__harness.scene.setLevelSource(null); window.__harness.scene.setSimulatedTalk(true); });
+    await page.evaluate(() => { window.__harness3d.scene.setMode("falando"); window.__harness3d.scene.setLevelSource(null); window.__harness3d.scene.setSimulatedTalk(true); });
     await page.waitForTimeout(1500);
     const sim = await page.evaluate(async () => {
       const v = [];
-      for (let i = 0; i < 30; i++) { v.push(window.__harness.scene.mouthOpen()); await new Promise((r) => setTimeout(r, 60)); }
+      for (let i = 0; i < 30; i++) { v.push(window.__harness3d.scene.mouthOpen()); await new Promise((r) => setTimeout(r, 60)); }
       return { min: Math.min(...v), max: Math.max(...v) };
     });
     confere("fala simulada mexe a boca", sim.max - sim.min > 0.15, sim);
-    await page.evaluate(() => window.__harness.scene.setSimulatedTalk(false));
+    await page.evaluate(() => window.__harness3d.scene.setSimulatedTalk(false));
 
-    const fps = await page.evaluate(() => window.__harness.scene.measureFps(3000));
+    const fps = await page.evaluate(() => window.__harness3d.scene.measureFps(3000));
     confere("measureFps devolve números (sem GPU: ~2 fps)", fps.fps > 0 && Number.isFinite(fps.p95), fps);
 
     // setActive(false): escondido e sem quadros novos
-    await page.evaluate(() => window.__harness.scene.setActive(false));
+    await page.evaluate(() => window.__harness3d.scene.setActive(false));
     await page.waitForTimeout(300);
     const oculto = await page.evaluate(() => getComputedStyle(document.querySelector(".pn-avatar3d")).visibility);
     const rafs = await page.evaluate(async () => {
@@ -99,10 +99,10 @@ const foto = (page, nome) => page.screenshot({ path: path.join(saida, nome + ".p
     });
     confere("setActive(false) esconde a cena", oculto === "hidden", oculto);
     confere("setActive(false) para todos os laços (0 requestAnimationFrame)", rafs === 0, rafs);
-    await page.evaluate(() => window.__harness.scene.setActive(true));
+    await page.evaluate(() => window.__harness3d.scene.setActive(true));
     await page.waitForTimeout(3000);
     const visivel = await page.evaluate(() => getComputedStyle(document.querySelector(".pn-avatar3d")).visibility);
-    const fps2 = await page.evaluate(() => window.__harness.scene.measureFps(7000));
+    const fps2 = await page.evaluate(() => window.__harness3d.scene.measureFps(7000));
     confere("setActive(true) volta a desenhar", visivel === "visible" && fps2.fps > 0, { visivel, fps2 });
     await foto(page, "07-retrato-reativado");
 
@@ -114,7 +114,7 @@ const foto = (page, nome) => page.screenshot({ path: path.join(saida, nome + ".p
   {
     const { ctx, page, erros } = await abrir(browser, 1280, 720);
     await pronto(page);
-    await page.evaluate(() => { window.__harness.estado.nivel = 0.05; window.__harness.scene.setMode("falando"); });
+    await page.evaluate(() => { window.__harness3d.estado.nivel = 0.05; window.__harness3d.scene.setMode("falando"); });
     await page.waitForTimeout(3500);
     await foto(page, "08-paisagem-falando");
     confere("sem erros na paisagem", erros.length === 0, erros.slice(0, 3));
@@ -139,7 +139,7 @@ const foto = (page, nome) => page.screenshot({ path: path.join(saida, nome + ".p
     const { ctx, page, erros } = await abrir(browser, 390, 844);
     await pronto(page);
     const r = await page.evaluate(async () => {
-      const h = window.__harness;
+      const h = window.__harness3d;
       const espera = (s) => new Promise((ok) => {
         const t0 = performance.now();
         const i = setInterval(() => { if (s.layersReady() >= 1 || h.estado.falhas.length || performance.now() - t0 > 60000) { clearInterval(i); ok(); } }, 100);
@@ -176,10 +176,10 @@ const foto = (page, nome) => page.screenshot({ path: path.join(saida, nome + ".p
     await pronto(page);
     await page.waitForTimeout(1500);
     const r = await page.evaluate(() => {
-      const s = window.__harness.scene;
+      const s = window.__harness3d.scene;
       let erro = null;
       try { s.setMode("falando"); s.wave(); s.setLevelSource(() => 0.1); s.setSimulatedTalk(true); s.setActive(false); s.setActive(true); s.destroy(); s.destroy(); } catch (e) { erro = String(e); }
-      return { falhas: window.__harness.estado.falhas, pronto: s.layersReady(), erro, hosts: document.querySelectorAll(".pn-avatar3d").length };
+      return { falhas: window.__harness3d.estado.falhas, pronto: s.layersReady(), erro, hosts: document.querySelectorAll(".pn-avatar3d").length };
     });
     confere(`zip inválido (${nome}) chama onFalha uma vez e fica inerte`, r.falhas.length === 1 && r.pronto === 0 && !r.erro && r.hosts === 0, r);
     await ctx.close();
@@ -193,7 +193,7 @@ const foto = (page, nome) => page.screenshot({ path: path.join(saida, nome + ".p
     };
     const { ctx, page } = await abrir(browser, 390, 844, "", {}, init);
     await pronto(page, 10000);
-    const f = await page.evaluate(() => window.__harness.estado.falhas);
+    const f = await page.evaluate(() => window.__harness3d.estado.falhas);
     confere("sem WebGL2 chama onFalha", f.length === 1 && /WebGL2/.test(f[0]), f);
     await ctx.close();
   }
@@ -203,7 +203,7 @@ const foto = (page, nome) => page.screenshot({ path: path.join(saida, nome + ".p
     const { ctx, page, erros } = await abrir(browser, 390, 844, "?zip=" + encodeURIComponent("/amostra/invalido.zip"));
     await pronto(page);
     const r = await page.evaluate(async () => {
-      const h = window.__harness;
+      const h = window.__harness3d;
       const blob = await (await fetch("/amostra/avatar.zip")).blob();
       const url = URL.createObjectURL(blob);
       const s = h.criar(url);
@@ -229,9 +229,9 @@ const foto = (page, nome) => page.screenshot({ path: path.join(saida, nome + ".p
   if (lento) {
     const { ctx, page } = await abrir(browser, 390, 844, "?zip=" + encodeURIComponent("/amostra/lento.zip"));
     await page.route("**/amostra/lento.zip", () => { /* nunca responde */ });
-    await page.evaluate(() => { window.__harness.scene.destroy(); window.__harness.criar("/amostra/lento.zip"); });
-    await page.waitForFunction(() => window.__harness.estado.falhas.length > 0, null, { timeout: 40000 });
-    const f = await page.evaluate(() => window.__harness.estado.falhas);
+    await page.evaluate(() => { window.__harness3d.scene.destroy(); window.__harness3d.criar("/amostra/lento.zip"); });
+    await page.waitForFunction(() => window.__harness3d.estado.falhas.length > 0, null, { timeout: 40000 });
+    const f = await page.evaluate(() => window.__harness3d.estado.falhas);
     confere("passou de 30 s: onFalha uma vez", f.length === 1 && /demorou/.test(f[0]), f);
     await ctx.close();
   }

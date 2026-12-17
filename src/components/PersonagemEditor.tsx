@@ -19,7 +19,7 @@ export const RASCUNHO_NOVO: Rascunho = { id: null, nome: "", descricao: "", jeit
 export type Mudancas = {
   /** Nova foto escolhida (ou retrato criado por IA). */
   foto: Blob | null;
-  /** Rosto detectado na nova foto; undefined = a foto não mudou. null = a foto não tem rosto. */
+  /** Rosto detectado na nova foto. null = a foto não tem rosto; undefined = não procurou (ou a foto não mudou). */
   rosto: Rosto | null | undefined;
   /** Blob = importar este avatar 3D; null = remover o que existe; undefined = não mexeu. */
   zip3d: Blob | null | undefined;
@@ -73,7 +73,8 @@ export function PersonagemEditor({ inicial, codigo, onSalvar, onExcluir, onVolta
     setEstadoLocal("procurando");
     const r = await procurarRosto(reduzida);
     if (seq.current !== minha) return;
-    setRosto(r.rosto);
+    // "falhou" = não deu para procurar: fica sem resposta (undefined) e a ligação tenta de novo
+    setRosto(r.estado === "falhou" ? undefined : r.rosto);
     setEstadoLocal(r.estado);
   }
 

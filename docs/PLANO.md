@@ -35,6 +35,16 @@ A **v2 troca a conversa pela OpenAI Realtime API** com o `gpt-realtime-2.1-mini`
 | Testes | nenhum teste chama a OpenAI: unitários com `fetch` falso; E2E com o simulador no navegador (`LIVE_MOCK=1` → `src/lib/call/mock-link.ts`). Validação real sem custo: `npm run testar:openai` (`/v1/realtime/client_secrets`) |
 | Dados | nada guardado no servidor; configuração e fotos só no aparelho; logs sem conteúdo da conversa |
 
+## 1b. Decisões do Papai Noel realista (fase 11)
+
+| Tema | Decisão |
+|---|---|
+| Personagem | segundo item fixo da lista, `papai-noel-realista`, com a persona, a voz e o local do Papai Noel; o ilustrado continua o padrão |
+| Rosto animado (padrão) | **foto viva**, motor próprio, tudo no aparelho: MediaPipe Face Landmarker (478 pontos, uma vez por foto, guardado no IndexedDB) → malha do rosto (topologia canônica sem os 18 triângulos da boca) + anéis e grade até as bordas da foto → campos de deslocamento por vértice (mandíbula, piscar ×2, sobrancelhas, sorriso, respiração) + rotação 3D leve pelo `z` dos pontos → WebGL com a foto como textura e um fundo de boca por baixo. A boca usa o mesmo motorista de volume da cena ilustrada. Teste: nenhum triângulo vira do avesso nas expressões extremas |
+| Rosto 3D (opcional) | importar o `.zip` do **LAM** (cabeça *Gaussian splat* a partir de uma foto; precisa de GPU, por isso é feito fora, no ModelScope/Hugging Face) e desenhar com `@myned-ai/gsplat-flame-avatar-renderer` (MIT), guiado por blendshapes ARKit. Falhou (WebGL, memória, arquivo)? cai na foto viva, depois na foto parada |
+| Retrato por IA | `/api/retrato` com a API de imagens da OpenAI (`OPENAI_IMAGE_MODEL`, padrão `gpt-image-2`, reserva `gpt-image-1`): Papai Noel do zero, "deixar realista" a partir de uma foto, ou pela descrição. Código de acesso, 10 por hora por IP; recusa de segurança → 422 com mensagem para os pais. A foto enviada não é guardada |
+| Descartados | renderização no servidor (Wav2Lip, SadTalker, MuseTalk, LiveTalking): exigem GPU ligada durante a ligação e somam latência ao áudio |
+
 ## 2. Arquitetura
 
 ```
@@ -71,6 +81,9 @@ Regras de economia: um agente só (sem subagentes) quando o trabalho cabe numa s
 | 8 | **Custo visível**: somar `usage` dos `response.done` e mostrar na tela de fim ("esta ligação custou ~US$ 0,12"); alerta se passar de um teto (`CALL_MAX_USD`) | Sonnet 5.5 | médio | opcional |
 | 9 | **Voz própria do Papai Noel**: voz personalizada da OpenAI (`voice_…`) ou a Live API (`gpt-live-1.1`, vozes desenhadas por prompt). Exige estudar as regras do canal de dados da Live | Opus 5.5 | alto | opcional |
 | 10 | **Capturas e README** da jornada nova (com o simulador) | Haiku 5.5 | baixo | opcional |
+| **11** | **Papai Noel realista**: segundo personagem, foto viva (MediaPipe + malha WebGL), retrato por IA (`/api/retrato`), "dar vida" a qualquer foto, importação de avatar 3D do LAM, bancadas em `tests/harness/` | Opus 5.5 (motor, integração) e Sonnet 5.5 (servidor, telas, 3D, E2E) | alto/médio | **feita** |
+| 12 | **Validação do realista no celular**: retrato real com a chave, 1 ligação; conferir fps da foto viva em aparelho fraco; testar um `.zip` do LAM | Sonnet 5.5 | médio | próxima |
+| 13 | **Foto viva 2**: visemas pelo áudio (formas de boca além de abrir/fechar), olhar que acompanha, dentes de verdade a partir de um retrato de boca aberta | Opus 5.5 | alto | opcional |
 | — | Troca de modelo antes de datas de desligamento (`docs/VOZ.md`) | Haiku 5.5 | baixo | quando a OpenAI avisar |
 
 **Pronto quando** (toda fase): `npm run typecheck`, `npm test`, `npm run build` e `npm run test:e2e` verdes; docs atualizadas; commit, push, PR e merge no `main`.
@@ -79,10 +92,10 @@ Regras de economia: um agente só (sem subagentes) quando o trabalho cabe numa s
 
 | Área | Arquivos | Testes |
 |---|---|---|
-| Servidor | `src/app/api/{sessao,codigo,voz-teste,resumo}/route.ts`, `src/lib/server/{env,session,prompts,openai,http,auth,ratelimit,schemas}.ts` | `tests/unit/server-*.test.ts` |
+| Servidor | `src/app/api/{sessao,codigo,voz-teste,resumo,retrato}/route.ts`, `src/lib/server/{env,session,prompts,openai,retrato,http,auth,ratelimit,schemas}.ts` | `tests/unit/server-*.test.ts` |
 | Voz no navegador | `src/lib/call/{controller,protocol,webrtc,audio-out,link,mock-link,diag,index,sounds,wakelock}.ts` | `tests/unit/call-controller.test.ts` |
-| Cena | `src/lib/scene/**`, `src/components/scene/**` | `tests/unit/scene-*.test.ts` |
+| Cena | `src/lib/scene/**` (foto viva em `vivo/`, avatar 3D em `avatar3d`), `src/lib/rosto/**`, `src/components/scene/**` | `tests/unit/scene-*.test.ts`; bancadas `tests/harness/{vivo,avatar3d}` |
 | Telas | `src/components/**`, `src/lib/{settings,vozes,presets,fotos,format}.ts`, `src/app/globals.css` | `tests/unit/ui-*.test.ts` |
-| Ponta a ponta | `playwright.config.ts`, `tests/e2e/**` | 15 cenários, simulador + microfone falso |
+| Ponta a ponta | `playwright.config.ts`, `tests/e2e/**` | 20 testes (4 do Papai Noel realista em `realista.spec.ts`), simulador + microfone falso |
 
 Regras de sempre: chaves nunca impressas, registradas ou commitadas; textos, comentários e mensagens em português do Brasil; nada de `window` no topo de módulos; `try/catch` em APIs do navegador; os `data-testid` são contrato com os E2E (mudou um, ajuste o teste).

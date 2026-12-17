@@ -2,10 +2,11 @@
 
 Videochamada de mentirinha, para celular, em que a criança **conversa por voz com o Papai Noel** (ou com outro personagem que os pais criam com uma foto), sem precisar tocar na tela depois de atender. Os pais preparam a ligação (nome, família, missão secreta), entregam o celular e acompanham tudo por um painel secreto.
 
-- **Papai Noel ilustrado e animado**, com a boca seguindo o volume real da voz, piscando, respirando, pensando e acenando (13 camadas, 60 fps).
+- **Dois Papais Noéis na lista**: o **ilustrado** (13 camadas, a boca seguindo o volume real da voz, piscando, respirando, pensando e acenando, 60 fps) e o **realista**, uma pessoa de verdade com a **foto viva** (abaixo).
+- **Foto viva**: de qualquer foto de rosto, o app monta no próprio celular um rosto que **mexe a boca com a voz, pisca, levanta as sobrancelhas, sorri, respira e mexe a cabeça** (WebGL, 60 fps). O rosto do Papai Noel realista pode ser **criado por IA** (API de imagens da OpenAI) ou vir de uma foto sua; para o máximo de realismo, dá para importar um **avatar 3D** (cabeça em *Gaussian splats* do LAM).
 - **Conversa natural de verdade**, com a **OpenAI Realtime API** (`gpt-realtime-2.1-mini`): o modelo ouve e fala direto em áudio, percebe quando a criança terminou (mesmo com pausas), pode ser interrompido e responde em voz de vovô em português do Brasil (voz `cedar`).
 - **Missão secreta** (descobrir o presente, comer direitinho, dormir na hora…) e **instruções secretas** durante a ligação.
-- **Outros personagens**: uma foto estática de fundo, um nome, "quem é" e o jeito de falar (vovó, super-herói, fada do dente…).
+- **Outros personagens**: uma foto (viva ou parada), um nome, "quem é" e o jeito de falar (vovó, super-herói, fada do dente…). Qualquer foto pode virar uma **versão realista por IA**.
 - **Instalável** no Android (Chrome) e no iPhone (Safari), em tela cheia.
 
 Publicar na Vercel: **[`docs/VERCEL.md`](docs/VERCEL.md)**. A voz e o jeito do Papai Noel: **[`docs/VOZ.md`](docs/VOZ.md)**. Plano e próximas fases: **[`docs/PLANO.md`](docs/PLANO.md)**.
@@ -71,6 +72,7 @@ O microfone só funciona em `localhost` ou em `https`. Para testar no celular pe
 | `SANTA_REASONING` | não | esforço de raciocínio do modelo de voz: `minimal`, `low` (padrão), `medium`, `high` ou `off` |
 | `OPENAI_TRANSCRIBE_MODEL` | não | transcrição da criança para o painel e o resumo (padrão `gpt-transcribe`; `off` desliga) |
 | `OPENAI_SUMMARY_MODEL` | não | modelo do resumo para os pais (padrão `gpt-5.4-mini`) |
+| `OPENAI_IMAGE_MODEL` | não | modelo dos retratos realistas por IA (padrão `gpt-image-2`; se a conta não tiver acesso, cai no `gpt-image-1`) |
 | `LIVE_MOCK` | não | `1` = simulador, para testes. **Nunca na Vercel** (é ignorado em produção) |
 
 \* É preciso um dos dois: `APP_ACCESS_CODE` ou `APP_PASSWORD`.
@@ -85,9 +87,26 @@ O microfone só funciona em `localhost` ou em `https`. Para testar no celular pe
 
 Opcionais, recolhidos: **Mais detalhes sobre a criança** (família, coisas que o Papai Noel "sabe") e **Voz e ajustes** (voz, velocidade, **Testar voz**, paciência para esperar a criança terminar, interrupção, legendas).
 
+### Papai Noel realista
+
+Em **Quem vai ligar**, escolha **Papai Noel realista** e dê um rosto a ele:
+
+- **Criar rosto com IA**: o servidor pede à OpenAI um retrato fotográfico de um Papai Noel bondoso, de frente (leva uns 20 a 60 s; cada retrato é uma imagem paga, no máximo 10 por hora). Precisa do código de acesso.
+- **Escolher foto**: qualquer foto de frente, com o rosto bem visível (um parente fantasiado, por exemplo).
+
+| Escolher o realista e criar o rosto | Na ligação (retrato simulado) |
+|---|---|
+| ![Papai Noel realista](docs/capturas/10-papai-noel-realista.png) | ![Foto viva falando](docs/capturas/11-realista-simulado-falando.png) |
+
+As duas capturas usam o simulador (`LIVE_MOCK=1`), que devolve um retrato desenhado no lugar do da IA; com a chave de verdade, o retrato é fotográfico.
+
+O app procura o rosto **no próprio aparelho** (MediaPipe Face Landmarker; na primeira vez baixa uns 15 MB, depois fica no cache) e mostra **Pronto: ele mexe a boca, pisca e mexe a cabeça**. Se não achar um rosto, a ligação funciona do mesmo jeito, com a foto parada.
+
+**Avançado: avatar 3D**. Para uma cabeça 3D de verdade, crie o avatar a partir da foto no [LAM](https://www.modelscope.cn/studios/Damo_XR_Lab/LAM_Large_Avatar_Model) (Alibaba, licença Apache-2.0), baixe o `.zip` e importe aqui. Ele fica guardado neste aparelho e é desenhado no navegador (*Gaussian splats*, `@myned-ai/gsplat-flame-avatar-renderer`), com a boca e os olhos seguindo a voz. Se o aparelho não der conta, a ligação volta sozinha para a foto viva.
+
 ### Personagens com foto
 
-**Outro (com foto)**: escolha uma foto (ela é reduzida e fica **só neste aparelho**), dê um nome, escreva quem é ("a vovó Lúcia, que mora em Curitiba e faz bolo de fubá"), o jeito de falar e de onde fala, e escolha a voz (`marin` e `coral` são boas para vovós e fadas). Na ligação, a foto fica parada ao fundo e brilha de leve quando o personagem fala. Ao servidor vão só o nome e os textos, nunca a foto.
+**Outro (com foto)**: escolha uma foto (ela é reduzida e fica **só neste aparelho**), dê um nome, escreva quem é ("a vovó Lúcia, que mora em Curitiba e faz bolo de fubá"), o jeito de falar e de onde fala, e escolha a voz (`marin` e `coral` são boas para vovós e fadas). Com **Animar a foto (boca, olhos e cabeça)** ligado (o padrão), a foto vira uma foto viva; desligado, fica parada ao fundo e brilha de leve quando o personagem fala. **Deixar realista com IA** transforma a foto (um desenho, um boneco) num retrato fotográfico; **Criar retrato com IA pela descrição** faz um retrato do zero a partir do nome e de "quem é". Ao servidor vão só o nome e os textos; a foto só sai do aparelho se você pedir a versão realista com IA (vai para a OpenAI e não fica guardada).
 
 ### Diagnóstico
 
@@ -99,10 +118,10 @@ Nenhum teste chama a OpenAI: os unitários trocam o `fetch` do servidor por um f
 
 | Comando | O que faz |
 |---|---|
-| `npm test` | unitários: instruções e sessão da OpenAI, rotas (com a OpenAI falsa), código e credencial, controlador da ligação com eventos da Realtime API simulados (saudação, interrupção, ferramentas, painel, tempo, reconexão), boca pelo volume, configurações |
+| `npm test` | unitários: instruções e sessão da OpenAI, rotas (com a OpenAI falsa, inclusive o retrato por IA), código e credencial, controlador da ligação com eventos da Realtime API simulados (saudação, interrupção, ferramentas, painel, tempo, reconexão), boca pelo volume, foto viva (malha sem dobras, piscar, boca, enquadramento, animação), avatar 3D, configurações |
 | `npm run typecheck` | TypeScript |
 | `npm run build` | build de produção |
-| `npm run test:e2e` | Playwright (Chromium) com o simulador e uma fala de criança gravada no lugar do microfone: atender e saudação, conversa sem toques, interrupção, instruções dos pais, tempo máximo, código errado, OpenAI fora do ar, conexão caindo, resumo falhando, microfone negado, desligar, desenho a 60 fps, sem erros no console. Rode `npm run build` antes |
+| `npm run test:e2e` | Playwright (Chromium) com o simulador e uma fala de criança gravada no lugar do microfone: atender e saudação, conversa sem toques, interrupção, instruções dos pais, tempo máximo, código errado, OpenAI fora do ar, conexão caindo, resumo falhando, microfone negado, desligar, desenho a 60 fps, Papai Noel realista (rosto por IA no simulador, foto viva), sem erros no console. Rode `npm run build` antes |
 | `npm run testar:openai` | confere a chave e a sessão na OpenAI **sem custo** (precisa de `GPT_API_KEY`) |
 
 O GitHub Actions (`.github/workflows/ci.yml`) roda tudo isso (menos o `testar:openai`) em cada push e pull request.
@@ -111,10 +130,12 @@ O GitHub Actions (`.github/workflows/ci.yml`) roda tudo isso (menos o `testar:op
 
 | Pasta | O quê |
 |---|---|
-| `src/app/api/` | rotas: `sessao` (ponte SDP com a OpenAI), `codigo`, `voz-teste`, `resumo` |
+| `src/app/api/` | rotas: `sessao` (ponte SDP com a OpenAI), `codigo`, `voz-teste`, `resumo`, `retrato` (retrato realista por IA) |
 | `src/lib/server/` | sessão e instruções do personagem, chamadas à OpenAI, credencial, limites |
 | `src/lib/call/` | navegador: WebRTC, saída de áudio com `AnalyserNode`, controlador (eventos → telas), protocolo, simulador, diagnóstico |
-| `src/lib/scene/`, `src/components/scene/` | o Papai Noel em camadas e a cena de foto |
+| `src/lib/scene/`, `src/components/scene/` | o Papai Noel em camadas, a cena de foto, a **foto viva** (`vivo/`: malha, campos de deformação, WebGL, animação) e o **avatar 3D** (`avatar3d`) |
+| `src/lib/rosto/` | detecção do rosto no aparelho (MediaPipe); o modelo fica em `public/modelos/`, o WASM é copiado para `public/mediapipe/` no `predev`/`prebuild` |
+| `tests/harness/` | páginas de bancada (Vite) para ver e medir a foto viva e o avatar 3D sem o app. Foto viva: ponha uma foto de rosto em `tests/harness/vivo/capturas/foto.png` (a pasta não vai para o git), rode `npx vite --config tests/harness/vivo/vite.config.mts` e `node tests/harness/vivo/capturar.cjs` |
 | `src/components/` | telas: área dos pais, editor de personagem, toque, chamada, painel secreto, fim, diagnóstico |
 | `src/lib/types.ts`, `src/lib/vozes.ts` | contratos entre servidor e navegador |
 | `referencia/` | a primeira versão (página única) |
@@ -124,4 +145,5 @@ O GitHub Actions (`.github/workflows/ci.yml`) roda tudo isso (menos o `testar:op
 
 - **Custo**: cada ligação gasta créditos da OpenAI (estimativa em `docs/VOZ.md`). O código de acesso, 20 ligações por hora por endereço e o tempo máximo seguram o gasto.
 - **Eco**: em volume muito alto, o alto-falante pode "interromper" o Papai Noel. Se acontecer, desligue **A criança pode interromper falando** ou baixe um pouco o volume.
-- **Privacidade**: o áudio passa pela OpenAI (a API não usa os dados para treinar por padrão). O app não guarda nada no servidor, e o resumo é pedido com `store: false`. Não use dados sensíveis na missão.
+- **Privacidade**: o áudio passa pela OpenAI (a API não usa os dados para treinar por padrão). O app não guarda nada no servidor, e o resumo é pedido com `store: false`. Não use dados sensíveis na missão. Fotos, rostos e avatares 3D ficam só no aparelho; a única exceção é a **versão realista com IA de uma foto**, que manda essa foto à OpenAI para gerar o retrato.
+- **Foto viva**: é uma ilusão 2D sobre a foto (boca, olhos e cabeça deformam a imagem); funciona melhor com fotos de frente, boca fechada e boa luz. Virar muito a cabeça não é possível (fica em ~3°).

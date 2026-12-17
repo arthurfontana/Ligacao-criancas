@@ -6,7 +6,7 @@ const saida = process.argv[2] || path.join(__dirname, "capturas");
   const b = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   const erros = [];
-  p.on("console", (m) => (m.type() === "error" || m.type() === "warning") && erros.push(m.text().slice(0, 200)));
+  p.on("console", (m) => (m.type() === "error" || m.type() === "warning") && erros.push(m.type() + ": " + m.text().slice(0, 200)));
   p.on("pageerror", (e) => erros.push(String(e)));
   await p.goto("http://localhost:5176/");
   await p.waitForFunction(() => window.__vivo && window.__vivo.viva(), null, { timeout: 90000 });

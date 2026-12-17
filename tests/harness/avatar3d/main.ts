@@ -1,5 +1,5 @@
 // Harness para ver o avatar 3D no navegador sem o Next. Parâmetros: ?zip=<url> (padrão /amostra/avatar.zip),
-// ?fundo=<url>, ?inativa=1. Expõe window.__harness para o Playwright.
+// ?fundo=<url>, ?inativa=1. Expõe window.__harness3d para o Playwright.
 import { createAvatar3DScene } from "@/lib/scene/avatar3d";
 import type { Scene } from "@/lib/scene/api";
 
@@ -22,7 +22,7 @@ if (params.get("inativa") === "1") scene.setActive(false);
 
 declare global {
   interface Window {
-    __harness: { scene: Scene; estado: typeof estado; criar: typeof criar; palco: HTMLElement };
+    __harness3d: { scene: Scene; estado: typeof estado; criar: typeof criar; palco: HTMLElement };
   }
 }
-window.__harness = { scene, estado, criar, palco };
+window.__harness3d = { scene, estado, criar, palco };

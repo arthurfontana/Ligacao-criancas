@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CallController, CallError, CallState } from "@/lib/call/api";
-import { excluirTudo, salvarAvatar3d, excluirAvatar3d, salvarFoto, salvarRosto } from "@/lib/fotos";
+import { excluirTudo, salvarAvatar3d, excluirAvatar3d, salvarFoto, salvarRosto, salvarSemRosto } from "@/lib/fotos";
 import type { Rosto } from "@/lib/rosto/tipos";
 import type { Scene, SceneMode } from "@/lib/scene/api";
 import {
@@ -116,7 +116,7 @@ export function App() {
   const [versaoRosto, setVersaoRosto] = useState(0);
   const maisUmaVersao = useCallback(() => setVersaoRosto((v) => v + 1), []);
   const fotoUrl = useFotoUrl(idFoto, versaoRosto);
-  const { rosto, lido: rostoLido } = useRosto(idFoto, versaoRosto);
+  const { rosto, lido: rostoLido, semRosto } = useRosto(idFoto, versaoRosto);
   const quer3d = real ? settings.santaReal3d : !!sel?.tem3d;
   const avatar3dUrl = useAvatar3dUrl(idFoto, quer3d, versaoRosto);
 
@@ -125,16 +125,18 @@ export function App() {
     // sem a foto o Papai Noel realista cai no desenho; o personagem com foto mostra um fundo escuro (não o Papai Noel por engano)
     const foto = fotoUrl ?? (real ? null : FOTO_FALTANDO);
     const onRosto = (r: Rosto | null) => {
-      salvarRosto(idFoto, r).catch(() => {});
+      // sem rosto também fica guardado: a próxima ligação não procura de novo
+      (r ? salvarRosto(idFoto, r) : salvarSemRosto(idFoto)).catch(() => {});
     };
     const animar = real || !!sel?.animar;
     // só vira foto viva depois de ler o rosto guardado: assim a cena não detecta de novo à toa
-    const vivo = animar && rostoLido && foto ? ({ fotoUrl: foto, vivo: true, rosto, onRosto } as const) : null;
+    const vivo = animar && rostoLido && !semRosto && foto ? ({ fotoUrl: foto, vivo: true, rosto, onRosto } as const) : null;
     if (avatar3dUrl) return { avatar3dUrl, ...(foto ? { fotoUrl: foto } : {}), ...(vivo ? { vivo: true, rosto, onRosto } : {}) };
     if (vivo) return vivo;
     return foto ? { fotoUrl: foto } : "papai-noel";
-  }, [idFoto, fotoUrl, real, sel?.animar, rostoLido, rosto, avatar3dUrl]);
-  const temRostoReal = !real || settings.santaReal3d || !!rosto;
+  }, [idFoto, fotoUrl, real, sel?.animar, rostoLido, rosto, semRosto, avatar3dUrl]);
+  // sem rosto achado a foto fica parada, mas a ligação acontece; sem foto nenhuma, não
+  const temRostoReal = !real || settings.santaReal3d || !!fotoUrl;
 
   const iniciar = useCallback(() => {
     const usado = (editandoCodigo ? rascunho : codigoSalvo).trim();
@@ -273,8 +275,12 @@ export function App() {
   };
   const salvarPersonagem = async (d: Rascunho, m: Mudancas) => {
     const id = d.id ?? novoIdPersonagem();
-    if (m.foto) await salvarFoto(id, m.foto);
-    if (m.rosto !== undefined) await salvarRosto(id, m.rosto);
+    if (m.foto) {
+      await salvarFoto(id, m.foto);
+      await salvarRosto(id, null); // o rosto da foto antiga não vale para a nova
+    }
+    if (m.rosto) await salvarRosto(id, m.rosto);
+    else if (m.rosto === null) await salvarSemRosto(id);
     if (m.zip3d) await salvarAvatar3d(id, m.zip3d);
     else if (m.zip3d === null) await excluirAvatar3d(id);
     const salvo: PersonagemSalvo = { id, nome: d.nome, descricao: d.descricao, jeito: d.jeito, local: d.local, voz: d.voz, velocidade: d.velocidade, animar: d.animar, tem3d: d.tem3d };

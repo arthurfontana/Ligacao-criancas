@@ -32,7 +32,9 @@ export const test = base.extend<{ erros: Erros }>({
       const permitidos: RegExp[] = [];
       page.on("pageerror", (e) => vistos.push(`pageerror: ${e.message}`));
       page.on("console", (m) => {
-        if (m.type() === "error") vistos.push(`console.error: ${m.text()}`);
+        // recurso que não carregou: o endereço ajuda a achar a causa
+        const onde = /Failed to load resource/.test(m.text()) && m.location()?.url ? ` (${m.location().url.slice(0, 120)})` : "";
+        if (m.type() === "error") vistos.push(`console.error: ${m.text()}${onde}`);
       });
       const api: Erros = {
         permitir: (re) => void permitidos.push(re),

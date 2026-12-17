@@ -132,15 +132,19 @@ export const createLivePhotoScene: CreateLivePhotoScene = (root, photoUrl, opts)
   (async () => {
     let rosto: Rosto | null | undefined = opts?.rosto;
     if (!rosto) {
+      let procurou = true;
       try {
         const blob = await (await fetch(photoUrl)).blob();
         rosto = await detectarRosto(blob);
-      } catch {
+      } catch (e) {
+        // não deu para procurar (sem internet na 1ª vez, motor sem suporte): fica parada, tenta na próxima
+        console.warn("[cena] não consegui procurar o rosto", e);
         rosto = null;
+        procurou = false;
       }
       if (destruida) return;
       try {
-        opts?.onRosto?.(rosto);
+        if (procurou) opts?.onRosto?.(rosto);
       } catch {
         /* quem guarda não pode quebrar a cena */
       }

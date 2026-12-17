@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { CallController, CallState } from "@/lib/call/api";
-import { lerAvatar3d, lerFoto, lerRosto } from "@/lib/fotos";
+import { lerAvatar3d, lerFoto, lerRostoProcurado } from "@/lib/fotos";
 import type { Rosto } from "@/lib/rosto/tipos";
 
 /** Estado do controlador da ligação como estado do React (null enquanto não há ligação). */
@@ -29,6 +29,14 @@ export function useTick(ligado: boolean, ms = 250): number {
 }
 
 /** URL (blob:) da foto guardada no aparelho para o personagem `id`. null se não houver. */
+/**
+ * Solta o endereço blob: só um pouco depois: a cena que está saindo (ou a foto viva procurando o rosto)
+ * ainda pode estar carregando o endereço antigo quando a versão muda.
+ */
+function soltarDepois(url: string) {
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
 export function useFotoUrl(id: string | null, versao = 0): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -43,7 +51,7 @@ export function useFotoUrl(id: string | null, versao = 0): string | null {
     });
     return () => {
       vivo = false;
-      if (atual) URL.revokeObjectURL(atual);
+      if (atual) soltarDepois(atual);
     };
   }, [id, versao]);
   return url;
@@ -53,21 +61,21 @@ export function useFotoUrl(id: string | null, versao = 0): string | null {
  * Rosto detectado na foto do personagem `id` (null = sem rosto ou ainda não detectado).
  * `lido` só vira true depois que a leitura terminou: até lá a cena usa a foto parada.
  */
-export function useRosto(id: string | null, versao = 0): { rosto: Rosto | null; lido: boolean } {
-  const [estado, setEstado] = useState<{ chave: string; rosto: Rosto | null } | null>(null);
+export function useRosto(id: string | null, versao = 0): { rosto: Rosto | null; lido: boolean; semRosto: boolean } {
+  const [estado, setEstado] = useState<{ chave: string; rosto: Rosto | null; sem: boolean } | null>(null);
   const chave = id ? `${id}#${versao}` : "";
   useEffect(() => {
     let vivo = true;
     if (!id) return;
-    lerRosto(id).then(
-      (rosto) => vivo && setEstado({ chave, rosto }),
-      () => vivo && setEstado({ chave, rosto: null }),
+    lerRostoProcurado(id).then(
+      ({ rosto, procurado }) => vivo && setEstado({ chave, rosto, sem: procurado && !rosto }),
+      () => vivo && setEstado({ chave, rosto: null, sem: false }),
     );
     return () => {
       vivo = false;
     };
   }, [id, chave]);
-  return estado && estado.chave === chave ? { rosto: estado.rosto, lido: true } : { rosto: null, lido: false };
+  return estado && estado.chave === chave ? { rosto: estado.rosto, lido: true, semRosto: estado.sem } : { rosto: null, lido: false, semRosto: false };
 }
 
 /** URL (blob:) do .zip do avatar 3D guardado para `id` (só lê quando `ativo`). null se não houver. */
@@ -85,7 +93,7 @@ export function useAvatar3dUrl(id: string | null, ativo: boolean, versao = 0): s
     });
     return () => {
       vivo = false;
-      if (atual) URL.revokeObjectURL(atual);
+      if (atual) soltarDepois(atual);
     };
   }, [id, ativo, versao]);
   return url;

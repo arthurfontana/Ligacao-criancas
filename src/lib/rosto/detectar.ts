@@ -17,6 +17,25 @@ type Detector = {
 
 let detector: Promise<Detector> | null = null;
 
+/**
+ * O motor do MediaPipe escreve o próprio log (glog) no console: "INFO: Created TensorFlow Lite XNNPACK delegate…"
+ * sai como console.error e "W1217 … gl_context.cc" como console.warn. Não são erros nossos: some só com essas
+ * linhas (o resto passa igual), para não sujar o Diagnóstico nem os testes.
+ */
+const LOG_NATIVO = /^(INFO|WARNING): |^[IWE]\d{4} \d\d:\d\d:\d\d\.\d+ +\d+ [\w.]+:\d+\]/;
+let silenciado = false;
+function silenciarLogNativo() {
+  if (silenciado || typeof console === "undefined") return;
+  silenciado = true;
+  for (const nivel of ["error", "warn", "info", "log"] as const) {
+    const original = console[nivel].bind(console);
+    console[nivel] = (...args: unknown[]) => {
+      if (typeof args[0] === "string" && LOG_NATIVO.test(args[0])) return;
+      original(...args);
+    };
+  }
+}
+
 async function criarDetector(delegate: "GPU" | "CPU"): Promise<Detector> {
   const { FaceLandmarker, FilesetResolver } = await import("@mediapipe/tasks-vision");
   const arquivos = await FilesetResolver.forVisionTasks(WASM);
@@ -32,6 +51,7 @@ async function criarDetector(delegate: "GPU" | "CPU"): Promise<Detector> {
 /** Um detector por página (criar custa ~1 s). Tenta a GPU e cai na CPU se ela falhar. */
 function obterDetector(): Promise<Detector> {
   if (!detector) {
+    silenciarLogNativo();
     detector = criarDetector("GPU")
       .catch(() => criarDetector("CPU"))
       .catch((e: unknown) => {
@@ -82,24 +102,21 @@ async function desenhar(foto: Blob): Promise<{ canvas: HTMLCanvasElement; w: num
 
 /**
  * Detecta o rosto principal da foto. Devolve os pontos em px da foto original (a mesma que a cena vai mostrar).
- * null = não achou rosto, ou o aparelho não consegue detectar (a foto fica parada, como antes).
+ * null = procurou e não achou rosto. Lança se não deu para procurar (motor não carregou, foto que não abre):
+ * aí ninguém guarda "sem rosto" e dá para tentar de novo depois.
  */
 export async function detectarRosto(foto: Blob): Promise<Rosto | null> {
-  try {
-    const [{ canvas, w, h }, det] = await Promise.all([desenhar(foto), obterDetector()]);
-    const r = det.detect(canvas);
-    const lm = r.faceLandmarks?.[0];
-    if (!lm || lm.length < ROSTO_PONTOS) return null;
-    const pts: number[] = new Array(ROSTO_PONTOS * 3);
-    for (let i = 0; i < ROSTO_PONTOS; i++) {
-      // x, y normalizados pela imagem; z na escala de x (largura)
-      pts[i * 3] = Math.round(lm[i].x * w * 10) / 10;
-      pts[i * 3 + 1] = Math.round(lm[i].y * h * 10) / 10;
-      pts[i * 3 + 2] = Math.round(lm[i].z * w * 10) / 10;
-    }
-    return { v: 1, w, h, pts };
-  } catch (e) {
-    console.warn("[rosto] não consegui detectar o rosto", e);
-    return null;
+  const [{ canvas, w, h }, det] = await Promise.all([desenhar(foto), obterDetector()]);
+  const r = det.detect(canvas);
+  const lm = r.faceLandmarks?.[0];
+  if (!lm || lm.length < ROSTO_PONTOS) return null;
+  const pts: number[] = new Array(ROSTO_PONTOS * 3);
+  for (let i = 0; i < ROSTO_PONTOS; i++) {
+    // x, y normalizados pela imagem; z na escala de x (largura)
+    pts[i * 3] = Math.round(lm[i].x * w * 10) / 10;
+    pts[i * 3 + 1] = Math.round(lm[i].y * h * 10) / 10;
+    pts[i * 3 + 2] = Math.round(lm[i].z * w * 10) / 10;
   }
+  return { v: 1, w, h, pts };
 }
+
