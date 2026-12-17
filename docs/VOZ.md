@@ -24,7 +24,7 @@ As instruções (`src/lib/server/prompts.ts`) seguem o guia de prompts da Realti
 - **Idioma e sotaque**: "só português do Brasil, com sotaque brasileiro natural; nunca sotaque de Portugal nem troca de idioma". (Sem essa trava, os modelos às vezes escorregam para PT-PT ou inglês.)
 - **Pronúncia**: "Ho, ho, ho" com H aspirado, **"Rô, rô, rô"** (sem isso sai "ô, ô, ô").
 - **Variedade**: não repetir bordões; frases de exemplo para inspirar, não para copiar.
-- **Tamanho**: 1 a 3 frases curtas, uma pergunta por vez.
+- **Tamanho e vez de falar**: 1 ou 2 frases curtas (até ~25 palavras), no máximo uma pergunta, sempre no fim; depois de perguntar ele **para e espera** (o silêncio é a criança pensando). A saudação é só "Ho, ho, ho! Olá, Lucas! Tudo bem com você?".
 - **Áudio pouco claro**: pedir para repetir com carinho (crianças falam baixo e trocam palavras).
 
 ## Ajustar sem mexer no código

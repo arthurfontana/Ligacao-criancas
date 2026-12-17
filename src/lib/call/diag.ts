@@ -108,10 +108,13 @@ export async function previewVoice(codigo: string, voz: string, velocidade: numb
         () => fim(tSom ? { st: "warn", info: `a voz começou em ${s(tSom)}, mas não terminou a tempo.` } : { st: "fail", info: "a voz não chegou em 20 s." }),
         LIMITE_VOZ_MS,
       );
-      const base = () => `${resposta.simulado ? "simulador: " : ""}conectou em ${s(tConexao)}, 1º som em ${s(tSom)}`;
+      const base = () =>
+        `${resposta.simulado ? "simulador: " : ""}conectou em ${s(tConexao)}, 1º som em ${s(tSom)}, ${audio.saida() === "alto-falante" ? "pelo alto-falante" : "pelo elemento de áudio (pode sair baixo)"}`;
       link.onEvent((ev) => {
-        if (ev.type === "output_audio_buffer.started" && !tSom) tSom = performance.now() - t0;
-        else if (ev.type === "output_audio_buffer.stopped")
+        if (ev.type === "output_audio_buffer.started") {
+          if (!tSom) tSom = performance.now() - t0;
+          audio.speaking(true);
+        } else if (ev.type === "output_audio_buffer.stopped")
           setTimeout(
             () =>
               fim(

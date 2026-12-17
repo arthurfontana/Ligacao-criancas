@@ -126,7 +126,7 @@ export function createFakeCall(opts: CallOptions): FakeCall {
       anota("atendeu");
       set({ phase: "conectado", startedAt: Date.now(), mode: "pensando" });
       depois(500, () =>
-        personagemFala(`Ho, ho, ho! Olá, ${nomeCrianca}! Que alegria falar com você. Como você está?`, () => {
+        personagemFala(`Ho, ho, ho! Olá, ${nomeCrianca}! Tudo bem com você?`, () => {
           depois(2500, () => {
             set({ transcript: [...state.transcript, item("user", "Oi, tudo bem! Eu quero um dinossauro verde.")], mode: "pensando" });
             depois(1400, () => {

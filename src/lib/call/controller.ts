@@ -115,6 +115,7 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
   let falhas = 0;
   const userItems = new Map<string, number>(); // item_id da OpenAI → id na transcrição
   let falandoDesde = 0;
+  let saidaAnotada: string | null = null;
   let ultimoNivel = 0;
   // temporizadores e recursos
   const timers = new Set<unknown>();
@@ -414,16 +415,20 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
         break;
       case "output_audio_buffer.started":
         audible = true;
+        audio?.speaking(true);
         falandoDesde = clock.now();
         update({ caption: legendaDe(resp?.texto ?? "") });
         break;
       case "output_audio_buffer.stopped":
         audible = false;
+        audio?.speaking(false);
+        anotarSaida();
         update({ caption: "" });
         depoisDeFalar(true);
         break;
       case "output_audio_buffer.cleared":
         audible = false;
+        audio?.speaking(false);
         marcarNaoOuvida();
         update({ caption: "" });
         depoisDeFalar(false);
@@ -439,6 +444,15 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
       }
       default:
         break;
+    }
+  }
+
+  /** Registro técnico: por onde o som sai (muda se o Web Audio não receber o som neste aparelho). */
+  function anotarSaida() {
+    const agora = audio?.saida() ?? null;
+    if (agora && agora !== saidaAnotada) {
+      saidaAnotada = agora;
+      log(agora === "alto-falante" ? "som pelo alto-falante (Web Audio)" : "som pelo elemento de áudio (o Web Audio não recebeu o som)");
     }
   }
 

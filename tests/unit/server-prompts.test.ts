@@ -35,6 +35,11 @@ describe("buildInstructions: Papai Noel", () => {
     expect(b).toContain("português do Brasil");
     expect(b).toContain("Nunca use sotaque de Portugal");
     expect(b).toContain("Rô, rô, rô");
+    // conversa tranquila: fala pouco, uma pergunta por vez, e espera a criança
+    expect(b).toContain("1 ou 2 frases curtas");
+    expect(b).toContain("No máximo UMA pergunta por vez");
+    expect(b).toContain("PARE e espere a criança responder");
+    expect(b).toContain('diga só "Ho, ho, ho! Olá, Lucas!" e uma pergunta simples');
     expect(b).toContain("anotar_pedido");
     expect(b).toContain("encerrar_ligacao: só DEPOIS de ter falado a despedida");
     expect(b).toContain("Nunca peça endereço");

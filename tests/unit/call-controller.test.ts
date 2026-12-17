@@ -40,13 +40,15 @@ function fakeDeps(over: { mic?: () => Promise<MediaStream>; connect?: CallDeps["
   const mic = { getAudioTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream;
   const links: FakeLink[] = [];
   const pedidos: Omit<SessaoPedido, "sdp">[] = [];
-  const audio = { attached: 0, unlocks: 0, closed: false, nivel: 0 };
+  const audio = { attached: 0, unlocks: 0, closed: false, nivel: 0, falando: [] as boolean[] };
   const env = { vibrations: 0 };
   const deps: CallDeps = {
     createAudio: (): AudioOut => ({
       ctx: null,
       attach: () => void audio.attached++,
       unlock: () => void audio.unlocks++,
+      speaking: (on) => void audio.falando.push(on),
+      saida: () => "alto-falante",
       level: () => audio.nivel,
       close: () => void (audio.closed = true),
     }),
@@ -127,6 +129,8 @@ describe("preparar, tocar e atender", () => {
     link.emit(done(), { type: "output_audio_buffer.stopped" });
     expect(call.getState()).toMatchObject({ mode: "ouvindo", caption: "" });
     expect(call.getState().transcript).toEqual([{ id: 1, role: "assistant", text: "Ho, ho, ho!" }]);
+    expect(audio.falando).toEqual([true, false]); // a saída vigia se o som está mesmo saindo
+    expect(call.log().some((l) => l.includes("som pelo alto-falante"))).toBe(true);
     expect(env.vibrations).toBe(1); // o toque parou no Atender
   });
 

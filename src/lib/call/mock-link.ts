@@ -95,7 +95,7 @@ export function createMockLink(ctx: AudioContext, mic: MediaStream | null, o: Mo
     if (o.frase) return { texto: o.frase, ferramentas: [] };
     if (ultimo?.role === "system") {
       if (ultimo.text.startsWith("[A criança atendeu"))
-        return { texto: foto ? `Oi, ${nome}! Aqui é ${foto}. Que alegria falar com você! Como você está?` : `Ho, ho, ho! Olá, ${nome}! Que alegria falar com você. Como você está?`, ferramentas: [] };
+        return { texto: foto ? `Oi, ${nome}! Aqui é ${foto}. Tudo bem com você?` : `Ho, ho, ho! Olá, ${nome}! Tudo bem com você?`, ferramentas: [] };
       if (ultimo.text.startsWith("[A ligação caiu")) return { texto: "Ho, ho, ho! O sinal do Polo Norte falhou um pouquinho, mas já voltou.", ferramentas: [] };
       if (/despeça/i.test(ultimo.text)) return despedida(`Ho, ho, ho! Foi muito bom falar com você, ${nome}. Feliz Natal!`);
       if (ultimo.text.startsWith(MARCA_PAIS) && !ultimo.text.includes("Nas próximas respostas"))
@@ -108,6 +108,7 @@ export function createMockLink(ctx: AudioContext, mic: MediaStream | null, o: Mo
         texto: `Um dinossauro verde que ruge! Vou anotar no meu livro. E o que mais você me conta?${lembrete}`,
         ferramentas: [{ name: FERRAMENTA_PEDIDO, args: { descricao: "dinossauro verde que ruge" } }],
       };
+    // resposta longa DE PROPÓSITO: o teste de interrupção precisa de tempo para a criança falar por cima
     if (/^oi/i.test(fala))
       return {
         texto: `Ho, ho, ho! Que bom ouvir a sua voz, ${nome}! Aqui no Polo Norte está nevando muito e as renas estão brincando lá fora. Me conta, o que você mais gosta de fazer?${lembrete}`,

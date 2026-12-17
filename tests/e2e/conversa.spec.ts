@@ -27,11 +27,34 @@ test.describe("conversa por voz", () => {
     // A legenda acompanha o que ele já disse e some quando ele termina.
     await expect(page.getByTestId("legenda")).toContainText("Olá, Lucas!", { timeout: 5_000 });
     const s = await esperarEstado(page, (x) => x.mode !== "falando" && x.caption === "", 8_000, "a saudação terminou");
-    expect(falasDe(s, "assistant")[0]).toBe("Ho, ho, ho! Olá, Lucas! Que alegria falar com você. Como você está?");
+    expect(falasDe(s, "assistant")[0]).toBe("Ho, ho, ho! Olá, Lucas! Tudo bem com você?");
+    // O som sai pelo Web Audio (alto-falante do celular), não pelo <audio>, que fica mudo: no celular, a faixa
+    // do WebRTC tocada direto num <audio> vai para o alto-falante de ouvido, como numa ligação telefônica.
+    expect((await page.evaluate(() => window.__ligacao?.call?.log() ?? [])).some((l) => l.includes("som pelo alto-falante"))).toBe(true);
     await expect(page.getByTestId("legenda")).toHaveCount(0);
     // O tempo corre no cronômetro.
     await expect(page.getByTestId("timer")).not.toHaveText("00:00", { timeout: 3_000 });
 
+    await page.getByTestId("desligar").click();
+    await expect(tela(page)).toHaveAttribute("data-tela", "fim");
+  });
+
+  test("1b. aparelho em que o Web Audio não recebe a voz: o som troca sozinho para o elemento de áudio", async ({ page }) => {
+    // Simula um navegador em que a faixa remota chega muda ao Web Audio (todo MediaStreamSource vira silêncio).
+    await page.addInitScript(() => {
+      AudioContext.prototype.createMediaStreamSource = function (this: AudioContext) {
+        const mudo = this.createConstantSource();
+        mudo.offset.value = 0;
+        mudo.start();
+        return mudo as unknown as MediaStreamAudioSourceNode;
+      };
+    });
+    await prepararAreaDosPais(page);
+    await iniciarEAtender(page, { mudo: true });
+    await expect
+      .poll(async () => (await page.evaluate(() => window.__ligacao?.call?.log() ?? [])).some((l) => l.includes("som pelo elemento de áudio")), { timeout: 10_000 })
+      .toBe(true);
+    // sem volume medível, a boca do desenho é simulada enquanto ele fala
     await page.getByTestId("desligar").click();
     await expect(tela(page)).toHaveAttribute("data-tela", "fim");
   });
