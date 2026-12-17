@@ -13,6 +13,7 @@ import {
   previewVoice,
   type DiagResult,
 } from "@/lib/call/diag";
+import type { RetratoPedido } from "@/lib/types";
 import { createFakeCall, diagFake, fakeAtivo } from "./dev/fakes";
 
 export type DiagResultado = DiagResult;
@@ -41,4 +42,82 @@ export async function conferirCodigo(codigo: string): Promise<{ r: "ok" | "errad
   if (d.st === "ok") return { r: "ok", texto: "Código aceito e guardado neste aparelho." };
   if (d.info.startsWith("Código de acesso incorreto")) return { r: "errado", texto: "Código incorreto. Confira e digite de novo." };
   return { r: "falhou", texto: d.info };
+}
+
+// ---- Retrato realista por IA (/api/retrato). ----
+
+/**
+ * Pede um retrato realista à IA e devolve a imagem (JPEG/PNG) pronta para guardar como foto do personagem.
+ * Rejeita com Error de mensagem em português (código errado, limite, OpenAI recusou, sem internet…).
+ * Com ?fake=1 devolve uma imagem de mentirinha desenhada no aparelho.
+ */
+export async function pedirRetrato(p: RetratoPedido): Promise<Blob> {
+  if (fakeAtivo()) return retratoFake();
+  const FALHA = "Não consegui criar o retrato agora. Confira a internet e tente de novo.";
+  let r: Response;
+  try {
+    r = await fetch("/api/retrato", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(p),
+      signal: AbortSignal.timeout(130_000),
+    });
+  } catch {
+    throw new Error(FALHA);
+  }
+  let corpo: { error?: string; imagem?: string } | null = null;
+  try {
+    corpo = await r.json();
+  } catch {
+    corpo = null;
+  }
+  if (!r.ok) throw new Error(corpo?.error || FALHA);
+  if (!corpo?.imagem) throw new Error(FALHA);
+  try {
+    return await (await fetch(corpo.imagem)).blob();
+  } catch {
+    throw new Error(FALHA);
+  }
+}
+
+/** Imagem de mentirinha (?fake=1): rosto simples desenhado num canvas, em JPEG. */
+async function retratoFake(): Promise<Blob> {
+  await new Promise((r) => setTimeout(r, 600));
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 768;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("Não consegui criar o retrato agora.");
+  g.fillStyle = "#5a3828";
+  g.fillRect(0, 0, 512, 768);
+  g.fillStyle = "#b3261e";
+  g.fillRect(70, 570, 372, 198);
+  g.fillStyle = "#f1c9a5";
+  g.beginPath();
+  g.ellipse(256, 310, 130, 160, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = "#3b2218";
+  for (const x of [205, 307]) {
+    g.beginPath();
+    g.ellipse(x, 295, 14, 9, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.strokeStyle = "#9c4a3a";
+  g.lineWidth = 8;
+  g.lineCap = "round";
+  g.beginPath();
+  g.moveTo(210, 390);
+  g.quadraticCurveTo(256, 430, 302, 390);
+  g.stroke();
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Não consegui criar o retrato agora."))), "image/jpeg", 0.9));
+}
+
+/** Converte uma imagem em data URL (para mandar a foto no modo "foto"). */
+export async function blobParaDataUrl(b: Blob): Promise<string> {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(String(fr.result));
+    fr.onerror = () => rej(new Error("Não consegui ler a foto."));
+    fr.readAsDataURL(b);
+  });
 }

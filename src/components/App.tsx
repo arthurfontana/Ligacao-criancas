@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CallController, CallError, CallState } from "@/lib/call/api";
-import { excluirFoto, salvarFoto } from "@/lib/fotos";
+import { excluirTudo, salvarAvatar3d, excluirAvatar3d, salvarFoto, salvarRosto, salvarSemRosto } from "@/lib/fotos";
+import type { Rosto } from "@/lib/rosto/tipos";
 import type { Scene, SceneMode } from "@/lib/scene/api";
 import {
   SANTA_ID,
+  SANTA_REAL_ID,
+  ehSantaRealista,
   lerCodigo,
   localDe,
   nomeDoPersonagem,
@@ -22,10 +25,11 @@ import { ChamadaScreen } from "./ChamadaScreen";
 import { DiagScreen } from "./DiagScreen";
 import { FimScreen } from "./FimScreen";
 import { PainelSecreto } from "./PainelSecreto";
-import { PersonagemEditor, RASCUNHO_NOVO, type Rascunho } from "./PersonagemEditor";
+import { PersonagemEditor, RASCUNHO_NOVO, type Mudancas, type Rascunho } from "./PersonagemEditor";
 import { SetupScreen } from "./SetupScreen";
 import { ToqueScreen } from "./ToqueScreen";
-import { useCallState, useFotoUrl } from "./hooks";
+import { useAvatar3dUrl, useCallState, useFotoUrl, useRosto } from "./hooks";
+import type { CenaProps } from "./CenaFundo";
 import { conferirCodigo, criarCall } from "./integracao";
 import { useSettings } from "./useSettings";
 
@@ -106,8 +110,33 @@ export function App() {
   const cs = useCallState(call);
 
   const sel = personagemSelecionado(settings);
-  const fotoUrl = useFotoUrl(sel ? sel.id : null);
-  const fotoCena = sel ? (fotoUrl ?? FOTO_FALTANDO) : null;
+  const real = ehSantaRealista(settings);
+  // foto, rosto e avatar 3D do personagem em uso (o Papai Noel desenhado não tem nada disso)
+  const idFoto = real ? SANTA_REAL_ID : (sel?.id ?? null);
+  const [versaoRosto, setVersaoRosto] = useState(0);
+  const maisUmaVersao = useCallback(() => setVersaoRosto((v) => v + 1), []);
+  const fotoUrl = useFotoUrl(idFoto, versaoRosto);
+  const { rosto, lido: rostoLido, semRosto } = useRosto(idFoto, versaoRosto);
+  const quer3d = real ? settings.santaReal3d : !!sel?.tem3d;
+  const avatar3dUrl = useAvatar3dUrl(idFoto, quer3d, versaoRosto);
+
+  const personagemCena = useMemo<CenaProps["personagem"]>(() => {
+    if (!idFoto) return "papai-noel";
+    // sem a foto o Papai Noel realista cai no desenho; o personagem com foto mostra um fundo escuro (não o Papai Noel por engano)
+    const foto = fotoUrl ?? (real ? null : FOTO_FALTANDO);
+    const onRosto = (r: Rosto | null) => {
+      // sem rosto também fica guardado: a próxima ligação não procura de novo
+      (r ? salvarRosto(idFoto, r) : salvarSemRosto(idFoto)).catch(() => {});
+    };
+    const animar = real || !!sel?.animar;
+    // só vira foto viva depois de ler o rosto guardado: assim a cena não detecta de novo à toa
+    const vivo = animar && rostoLido && !semRosto && foto ? ({ fotoUrl: foto, vivo: true, rosto, onRosto } as const) : null;
+    if (avatar3dUrl) return { avatar3dUrl, ...(foto ? { fotoUrl: foto } : {}), ...(vivo ? { vivo: true, rosto, onRosto } : {}) };
+    if (vivo) return vivo;
+    return foto ? { fotoUrl: foto } : "papai-noel";
+  }, [idFoto, fotoUrl, real, sel?.animar, rostoLido, rosto, semRosto, avatar3dUrl]);
+  // sem rosto achado a foto fica parada, mas a ligação acontece; sem foto nenhuma, não
+  const temRostoReal = !real || settings.santaReal3d || !!fotoUrl;
 
   const iniciar = useCallback(() => {
     const usado = (editandoCodigo ? rascunho : codigoSalvo).trim();
@@ -115,6 +144,10 @@ export function App() {
       // como na referência: sem o nome, o personagem não tem como chamar a criança
       setErroSetup({ kind: "config", message: "Escreva o nome da criança antes de iniciar a ligação.", retryable: false });
       document.querySelector<HTMLInputElement>('[data-testid="nome"]')?.focus();
+      return;
+    }
+    if (!temRostoReal) {
+      setErroSetup({ kind: "config", message: "Crie ou escolha o rosto do Papai Noel realista primeiro.", retryable: false });
       return;
     }
     if (!usado) {
@@ -164,7 +197,7 @@ export function App() {
         }
       },
     );
-  }, [editandoCodigo, rascunho, codigoSalvo, settings]);
+  }, [editandoCodigo, rascunho, codigoSalvo, settings, temRostoReal]);
 
   const voltarAreaDosPais = useCallback(() => {
     callSeq.current++;
@@ -240,19 +273,27 @@ export function App() {
     setRascunhoPers({ ...p });
     setTela("personagem");
   };
-  const salvarPersonagem = async (d: Rascunho, foto: Blob | null) => {
+  const salvarPersonagem = async (d: Rascunho, m: Mudancas) => {
     const id = d.id ?? novoIdPersonagem();
-    if (foto) await salvarFoto(id, foto);
-    const salvo: PersonagemSalvo = { id, nome: d.nome, descricao: d.descricao, jeito: d.jeito, local: d.local, voz: d.voz, velocidade: d.velocidade };
+    if (m.foto) {
+      await salvarFoto(id, m.foto);
+      await salvarRosto(id, null); // o rosto da foto antiga não vale para a nova
+    }
+    if (m.rosto) await salvarRosto(id, m.rosto);
+    else if (m.rosto === null) await salvarSemRosto(id);
+    if (m.zip3d) await salvarAvatar3d(id, m.zip3d);
+    else if (m.zip3d === null) await excluirAvatar3d(id);
+    const salvo: PersonagemSalvo = { id, nome: d.nome, descricao: d.descricao, jeito: d.jeito, local: d.local, voz: d.voz, velocidade: d.velocidade, animar: d.animar, tem3d: d.tem3d };
     update((s) => ({
       ...s,
       personagemId: id,
       personagens: s.personagens.some((p) => p.id === id) ? s.personagens.map((p) => (p.id === id ? salvo : p)) : [...s.personagens, salvo],
     }));
+    maisUmaVersao();
     setTela("setup");
   };
   const excluirPersonagem = async (id: string) => {
-    await excluirFoto(id);
+    await excluirTudo(id);
     update((s) => ({
       ...s,
       personagemId: s.personagemId === id ? SANTA_ID : s.personagemId,
@@ -270,7 +311,7 @@ export function App() {
   return (
     <>
       <div className="cena-fundo">
-        <CenaFundo personagem={fotoCena ? { fotoUrl: fotoCena } : "papai-noel"} active={cenaAtiva} onScene={setScene} />
+        <CenaFundo personagem={personagemCena} active={cenaAtiva} onScene={setScene} />
         <div className="vinheta" />
       </div>
 
@@ -291,6 +332,8 @@ export function App() {
           onNovoPersonagem={abrirNovo}
           onEditarPersonagem={abrirEditar}
           onAbrirDiag={() => setTela("diag")}
+          versaoRosto={versaoRosto}
+          onRostoMudou={maisUmaVersao}
         />
       )}
 
@@ -322,7 +365,7 @@ export function App() {
         <ToqueScreen
           nome={nome}
           local={local}
-          fotoUrl={sel ? fotoUrl : null}
+          fotoUrl={idFoto ? fotoUrl : null}
           pronta={pronta}
           erro={cs?.error ?? null}
           onAtender={atender}

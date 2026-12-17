@@ -169,3 +169,20 @@
   transform: scaleY(0.06);
   will-change: transform;
 }
+
+/* ---------- foto viva (src/lib/scene/vivo) ---------- */
+.pn-vivo {
+  background: #120b08;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.pn-vivo.pn-loaded {
+  opacity: 1;
+}
+.pn-vivo-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}

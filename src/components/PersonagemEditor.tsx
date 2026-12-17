@@ -2,22 +2,34 @@
 
 import { useEffect, useRef, useState } from "react";
 import { fmtNum } from "@/lib/format";
-import { reduzirFoto } from "@/lib/fotos";
+import { lerFoto, reduzirFoto } from "@/lib/fotos";
+import type { Rosto } from "@/lib/rosto/tipos";
 import { LIMITES, type PersonagemSalvo } from "@/lib/settings";
 import { VELOCIDADE_MAX, VELOCIDADE_MIN, VELOCIDADE_PADRAO_FOTO, VOZES, VOZ_PADRAO_FOTO, rotuloVoz } from "@/lib/vozes";
 import { IconCamera } from "./icons";
-import { testarVoz } from "./integracao";
-import { useFotoUrl } from "./hooks";
+import { blobParaDataUrl, pedirRetrato, testarVoz } from "./integracao";
+import { useFotoUrl, useRosto } from "./hooks";
+import { Avatar3dBloco, StatusRosto, procurarRosto, type EstadoRosto } from "./RostoRealista";
 
 export type Rascunho = Omit<PersonagemSalvo, "id"> & { id: string | null };
 
-export const RASCUNHO_NOVO: Rascunho = { id: null, nome: "", descricao: "", jeito: "", local: "", voz: VOZ_PADRAO_FOTO, velocidade: VELOCIDADE_PADRAO_FOTO };
+export const RASCUNHO_NOVO: Rascunho = { id: null, nome: "", descricao: "", jeito: "", local: "", voz: VOZ_PADRAO_FOTO, velocidade: VELOCIDADE_PADRAO_FOTO, animar: true, tem3d: false };
+
+/** O que mudou nesta edição (para o App gravar só isso). */
+export type Mudancas = {
+  /** Nova foto escolhida (ou retrato criado por IA). */
+  foto: Blob | null;
+  /** Rosto detectado na nova foto. null = a foto não tem rosto; undefined = não procurou (ou a foto não mudou). */
+  rosto: Rosto | null | undefined;
+  /** Blob = importar este avatar 3D; null = remover o que existe; undefined = não mexeu. */
+  zip3d: Blob | null | undefined;
+};
 
 type Props = {
   inicial: Rascunho;
   codigo: string;
-  /** Salva o personagem; `foto` só vem quando uma nova foto foi escolhida. */
-  onSalvar: (p: Rascunho, foto: Blob | null) => Promise<void>;
+  /** Salva o personagem; `mudancas` diz o que gravar além dos textos. */
+  onSalvar: (p: Rascunho, mudancas: Mudancas) => Promise<void>;
   onExcluir: (id: string) => Promise<void>;
   onVoltar: () => void;
 };
@@ -27,6 +39,13 @@ export function PersonagemEditor({ inicial, codigo, onSalvar, onExcluir, onVolta
   const [foto, setFoto] = useState<Blob | null>(null);
   const [previa, setPrevia] = useState<string | null>(null);
   const fotoSalva = useFotoUrl(inicial.id);
+  const salvoRosto = useRosto(inicial.id);
+  const [rosto, setRosto] = useState<Rosto | null | undefined>(undefined);
+  const [estadoLocal, setEstadoLocal] = useState<EstadoRosto | null>(null);
+  const [zip3d, setZip3d] = useState<Blob | null | undefined>(undefined);
+  const [iaMsg, setIaMsg] = useState("");
+  const [iaOcupado, setIaOcupado] = useState(false);
+  const seq = useRef(0);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [confirmaExcluir, setConfirmaExcluir] = useState(false);
@@ -44,12 +63,28 @@ export function PersonagemEditor({ inicial, codigo, onSalvar, onExcluir, onVolta
   const imagem = previa ?? fotoSalva;
   const opcoes = VOZES.some((v) => v.id === d.voz) ? VOZES.map((v) => v.id) : [d.voz, ...VOZES.map((v) => v.id)];
 
+  /** Usa `origem` como foto do personagem e procura o rosto nela (no aparelho). */
+  async function usarFoto(origem: Blob) {
+    const minha = ++seq.current;
+    const reduzida = await reduzirFoto(origem);
+    if (seq.current !== minha) return;
+    setFoto(reduzida);
+    setRosto(undefined);
+    setEstadoLocal("procurando");
+    const r = await procurarRosto(reduzida);
+    if (seq.current !== minha) return;
+    // "falhou" = não deu para procurar: fica sem resposta (undefined) e a ligação tenta de novo
+    setRosto(r.estado === "falhou" ? undefined : r.rosto);
+    setEstadoLocal(r.estado);
+  }
+
   async function escolherFoto(arquivo: File | undefined) {
     if (!arquivo) return;
     setErro("");
+    setIaMsg("");
     setOcupado(true);
     try {
-      setFoto(await reduzirFoto(arquivo));
+      await usarFoto(arquivo);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não consegui usar essa foto.");
     } finally {
@@ -58,14 +93,47 @@ export function PersonagemEditor({ inicial, codigo, onSalvar, onExcluir, onVolta
     }
   }
 
+  /** Pede um retrato à IA (a partir da foto atual ou da descrição) e troca a foto por ele. */
+  async function retratoIA(modo: "foto" | "descricao") {
+    setErro("");
+    setIaMsg("");
+    if (!codigo) return setErro("Digite o código de acesso na área dos pais antes de usar a IA.");
+    if (modo === "foto" && !imagem) return setErro("Escolha uma foto primeiro.");
+    if (modo === "descricao" && (!d.nome.trim() || !d.descricao.trim())) return setErro("Escreva o nome e a descrição do personagem para a IA saber como ele é.");
+    setIaOcupado(true);
+    setIaMsg("Criando o retrato… pode levar até 1 minuto");
+    try {
+      let retrato: Blob;
+      if (modo === "foto") {
+        const atual = foto ?? (inicial.id ? await lerFoto(inicial.id) : null);
+        if (!atual) throw new Error("Escolha uma foto primeiro.");
+        const imagemUrl = await blobParaDataUrl(await reduzirFoto(atual, 1024));
+        retrato = await pedirRetrato({ codigo, modo: "foto", imagem: imagemUrl });
+      } else {
+        retrato = await pedirRetrato({ codigo, modo: "descricao", nome: d.nome.trim(), descricao: d.descricao.trim() });
+      }
+      await usarFoto(retrato);
+      setIaMsg("");
+    } catch (e) {
+      setIaMsg("");
+      setErro(e instanceof Error && e.message ? e.message : "Não consegui criar o retrato agora. Tente de novo.");
+    } finally {
+      setIaOcupado(false);
+    }
+  }
+
+  const tem3d = zip3d === undefined ? d.tem3d : zip3d !== null;
+  const estado: EstadoRosto = estadoLocal ?? (!fotoSalva ? "nenhum" : !salvoRosto.lido ? "procurando" : salvoRosto.rosto ? "ok" : "sem");
+
   async function salvar() {
     if (!imagem) return setErro("Escolha uma foto para o fundo da chamada.");
+    if (estadoLocal === "procurando") return setErro("Espere um instante: ainda estou procurando o rosto na foto.");
     if (!d.nome.trim()) return setErro("Escreva o nome do personagem.");
     if (!d.descricao.trim()) return setErro("Conte quem é o personagem e como ele é: é isso que ele vai usar para conversar.");
     setErro("");
     setOcupado(true);
     try {
-      await onSalvar({ ...d, nome: d.nome.trim() }, foto);
+      await onSalvar({ ...d, nome: d.nome.trim(), tem3d }, { foto, rosto: foto ? rosto : undefined, zip3d });
     } catch {
       setErro("Não consegui salvar agora. Tente de novo.");
       setOcupado(false);
@@ -102,7 +170,7 @@ export function PersonagemEditor({ inicial, codigo, onSalvar, onExcluir, onVolta
 
         <div className="card">
           <h2>Foto</h2>
-          <p className="hint">Fica só neste aparelho; nunca é enviada. Quanto mais o rosto aparecer, melhor.</p>
+          <p className="hint">Fica só neste aparelho; só vai à OpenAI se você pedir um retrato com IA. Quanto mais o rosto aparecer, melhor.</p>
           <div className="foto-prev" aria-live="polite">
             {imagem ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -118,7 +186,28 @@ export function PersonagemEditor({ inicial, codigo, onSalvar, onExcluir, onVolta
             {imagem ? "Trocar foto" : "Escolher foto"}
             <input ref={entrada} data-testid="p-foto" type="file" accept="image/*" className="so-leitor" onChange={(e) => escolherFoto(e.target.files?.[0])} />
           </label>
+          <StatusRosto estado={estado} />
+          <label className="sw">
+            <input type="checkbox" data-testid="animar" checked={d.animar} onChange={(e) => set("animar", e.target.checked)} />
+            Animar a foto (boca, olhos e cabeça)
+          </label>
+          <div className="inl" style={{ marginTop: 6 }}>
+            <button type="button" className="btn sec" data-testid="realista-ia" disabled={iaOcupado || ocupado} onClick={() => retratoIA("foto")}>
+              Deixar realista com IA
+            </button>
+            <button type="button" className="btn sec" data-testid="retrato-descricao" disabled={iaOcupado || ocupado} onClick={() => retratoIA("descricao")}>
+              Criar retrato com IA pela descrição
+            </button>
+          </div>
+          <p className="hint">A foto vai para a OpenAI só para criar o retrato; nada fica guardado lá. Usa a sua chave da OpenAI (alguns centavos por retrato).</p>
+          {iaMsg && (
+            <p className="status info" data-testid="retrato-progresso" role="status">
+              {iaMsg}
+            </p>
+          )}
         </div>
+
+        <Avatar3dBloco tem3d={tem3d} onImportar={async (z) => setZip3d(z)} onRemover={async () => setZip3d(null)} />
 
         <div className="card">
           <h2>Quem é</h2>
@@ -163,7 +252,7 @@ export function PersonagemEditor({ inicial, codigo, onSalvar, onExcluir, onVolta
             <p data-testid="p-erro">{erro}</p>
           </div>
         )}
-        <button type="button" className="btn big" data-testid="p-salvar" disabled={ocupado} onClick={salvar}>
+        <button type="button" className="btn big" data-testid="p-salvar" disabled={ocupado || iaOcupado} onClick={salvar}>
           Salvar personagem
         </button>
         <div className="inl" style={{ justifyContent: "center", marginTop: 16, gap: 12 }}>

@@ -34,3 +34,21 @@ export interface Scene {
 /** Fábricas exportadas por src/lib/scene/index.ts. */
 export type CreateSantaScene = (root: HTMLElement) => Scene;
 export type CreatePhotoScene = (root: HTMLElement, photoUrl: string) => Scene;
+
+/** Foto viva (src/lib/scene/vivo): a foto do personagem ganha vida (boca pela voz, piscar, cabeça, respiração). */
+export type LivePhotoOptions = {
+  /** Rosto já detectado nesta foto. Ausente/null: a cena mostra a foto parada, detecta no aparelho e só então anima. */
+  rosto?: import("@/lib/rosto/tipos").Rosto | null;
+  /** Avisa o rosto detectado pela própria cena (para guardar e não detectar de novo). null = a foto não tem rosto. */
+  onRosto?: (r: import("@/lib/rosto/tipos").Rosto | null) => void;
+};
+export type CreateLivePhotoScene = (root: HTMLElement, photoUrl: string, opts?: LivePhotoOptions) => Scene;
+
+/** Avatar 3D realista (Gaussian splat do LAM, src/lib/scene/avatar3d.ts). Sem WebGL ou com o arquivo ruim: avisa por onFalha. */
+export type Avatar3DOptions = {
+  /** Imagem de fundo atrás da cabeça (opcional). */
+  fundoUrl?: string;
+  /** O avatar não pôde ser mostrado (sem WebGL, zip inválido…): quem criou a cena troca por outra. */
+  onFalha?: (motivo: string) => void;
+};
+export type CreateAvatar3DScene = (root: HTMLElement, zipUrl: string, opts?: Avatar3DOptions) => Scene;

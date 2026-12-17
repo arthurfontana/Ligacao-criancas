@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import type { CallError } from "@/lib/call/api";
 import { fmtNum } from "@/lib/format";
 import { PRESETS, juntarMissao, textoDoPreset } from "@/lib/presets";
-import { SANTA_ID, comVozEmUso, personagemSelecionado, vozEmUso, type Settings } from "@/lib/settings";
+import { SANTA_ID, SANTA_REAL_ID, comVozEmUso, ehSantaRealista, personagemSelecionado, vozEmUso, type Settings } from "@/lib/settings";
 import { PACIENCIAS, VELOCIDADE_MAX, VELOCIDADE_MIN, VOZES, isPaciencia, rotuloVoz } from "@/lib/vozes";
 import { SantaLogo, SantaRosto, IconLapis } from "./icons";
 import { testarVoz } from "./integracao";
 import { useFotoUrl } from "./hooks";
+import { RostoRealista } from "./RostoRealista";
 
 export type SetupProps = {
   settings: Settings;
@@ -27,12 +28,36 @@ export type SetupProps = {
   onNovoPersonagem: () => void;
   onEditarPersonagem: (id: string) => void;
   onAbrirDiag: () => void;
+  /** Muda a cada gravação de foto/rosto/3D do Papai Noel realista (recarrega miniaturas e cena). */
+  versaoRosto: number;
+  onRostoMudou: () => void;
 };
 
-function Miniatura({ id }: { id: string }) {
-  const url = useFotoUrl(id);
+function Miniatura({ id, versao = 0 }: { id: string; versao?: number }) {
+  const url = useFotoUrl(id, versao);
   // eslint-disable-next-line @next/next/no-img-element
   return url ? <img className="thumb" src={url} alt="" /> : <span className="thumb vazio" aria-hidden="true" />;
+}
+
+/** Botão do Papai Noel realista: mostra o rosto guardado ou um marcador "novo". */
+function RealistaItem({ selecionado, versao, onEscolher }: { selecionado: boolean; versao: number; onEscolher: () => void }) {
+  const url = useFotoUrl(SANTA_REAL_ID, versao);
+  return (
+    <div className="pers-wrap">
+      <button type="button" className={`pers${selecionado ? " sel" : ""}`} data-testid="personagem" data-id={SANTA_REAL_ID} aria-pressed={selecionado} onClick={onEscolher}>
+        {url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="thumb" src={url} alt="" />
+        ) : (
+          <span className="thumb santa real" aria-hidden="true">
+            <SantaRosto size={52} />
+          </span>
+        )}
+        <span className="pn">Papai Noel realista</span>
+        {!url && <span className="selo-novo">novo</span>}
+      </button>
+    </div>
+  );
 }
 
 /**
@@ -43,6 +68,7 @@ function Miniatura({ id }: { id: string }) {
 export function SetupScreen(p: SetupProps) {
   const { settings: s, update } = p;
   const sel = personagemSelecionado(s);
+  const real = ehSantaRealista(s);
   const { voz, velocidade } = vozEmUso(s);
   const [vozMsg, setVozMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
   const [testando, setTestando] = useState(false);
@@ -134,13 +160,14 @@ export function SetupScreen(p: SetupProps) {
           <h2>Quem vai ligar</h2>
           <div className="pers-grid">
             <div className="pers-wrap">
-              <button type="button" className={`pers${!sel ? " sel" : ""}`} data-testid="personagem" data-id={SANTA_ID} aria-pressed={!sel} onClick={() => update({ personagemId: SANTA_ID })}>
+              <button type="button" className={`pers${!sel && !real ? " sel" : ""}`} data-testid="personagem" data-id={SANTA_ID} aria-pressed={!sel && !real} onClick={() => update({ personagemId: SANTA_ID })}>
                 <span className="thumb santa" aria-hidden="true">
                   <SantaRosto size={52} />
                 </span>
                 <span className="pn">Papai Noel</span>
               </button>
             </div>
+            <RealistaItem selecionado={real} versao={p.versaoRosto} onEscolher={() => update({ personagemId: SANTA_REAL_ID })} />
             {s.personagens.map((c) => (
               <div className="pers-wrap" key={c.id}>
                 <button type="button" className={`pers${sel?.id === c.id ? " sel" : ""}`} data-testid="personagem" data-id={c.id} aria-pressed={sel?.id === c.id} onClick={() => update({ personagemId: c.id })}>
@@ -160,6 +187,21 @@ export function SetupScreen(p: SetupProps) {
             </div>
           </div>
         </div>
+
+        {real && (
+          <RostoRealista
+            id={SANTA_REAL_ID}
+            codigo={codigoAtivo}
+            versao={p.versaoRosto}
+            onMudou={p.onRostoMudou}
+            onFaltaCodigo={() => {
+              if (!p.editandoCodigo) p.onTrocarCodigo();
+              setTimeout(() => document.getElementById("codigo")?.scrollIntoView?.({ block: "center", behavior: "smooth" }), 50);
+            }}
+            tem3d={s.santaReal3d}
+            onTem3d={(v) => update({ santaReal3d: v })}
+          />
+        )}
 
         <div className="card">
           <h2>Quem vai atender</h2>

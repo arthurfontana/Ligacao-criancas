@@ -1,8 +1,11 @@
 /**
- * Fotos dos personagens: reduzidas no aparelho (no máximo 1600 px, JPEG 0,85) e guardadas no IndexedDB.
- * Nunca vão ao servidor. Se o IndexedDB não estiver disponível (modo privado de alguns navegadores),
- * a foto fica só em memória até a página recarregar.
+ * Fotos dos personagens: reduzidas no aparelho (no máximo 1600 px, JPEG 0,85) e guardadas no IndexedDB,
+ * junto com o rosto achado nelas (pontos do MediaPipe) e o avatar 3D importado, se houver.
+ * Só saem do aparelho quando os pais pedem um retrato realista por IA a partir da foto: aí ela vai,
+ * pelo nosso servidor, para a OpenAI, e não fica guardada em lugar nenhum. Se o IndexedDB não estiver
+ * disponível (modo privado de alguns navegadores), a foto fica só em memória até a página recarregar.
  */
+import { rostoValido, type Rosto } from "@/lib/rosto/tipos";
 
 export const FOTO_MAX_LADO = 1600;
 export const FOTO_QUALIDADE = 0.85;
@@ -133,4 +136,50 @@ export async function excluirFoto(id: string): Promise<void> {
   } catch {
     /* nada a fazer */
   }
+}
+
+// ---------- rosto detectado e avatar 3D (mesma loja, chaves derivadas do id do personagem) ----------
+
+
+const chaveRosto = (id: string) => `${id}#rosto`;
+const chave3d = (id: string) => `${id}#3d`;
+
+/** Guarda o rosto detectado na foto do personagem `id` (null apaga: "a foto não tem rosto"). */
+/** Guarda o rosto da foto; null apaga (a foto mudou: falta procurar de novo). */
+export async function salvarRosto(id: string, rosto: Rosto | null): Promise<void> {
+  if (!rosto) return excluirFoto(chaveRosto(id));
+  await salvarFoto(chaveRosto(id), new Blob([JSON.stringify(rosto)], { type: "application/json" }));
+}
+
+/** Marca que a foto já foi examinada e não tem rosto: a ligação não procura de novo (e a foto fica parada). */
+export async function salvarSemRosto(id: string): Promise<void> {
+  await salvarFoto(chaveRosto(id), new Blob([JSON.stringify({ v: 1, sem: true })], { type: "application/json" }));
+}
+
+/** Rosto guardado e se a foto já foi examinada (`procurado`: true também quando não tem rosto). */
+export async function lerRostoProcurado(id: string): Promise<{ rosto: Rosto | null; procurado: boolean }> {
+  try {
+    const b = await lerFoto(chaveRosto(id));
+    if (!b) return { rosto: null, procurado: false };
+    const r: unknown = JSON.parse(await b.text());
+    if (rostoValido(r)) return { rosto: r, procurado: true };
+    const sem = !!r && typeof r === "object" && (r as { sem?: unknown }).sem === true;
+    return { rosto: null, procurado: sem };
+  } catch {
+    return { rosto: null, procurado: false };
+  }
+}
+
+export async function lerRosto(id: string): Promise<Rosto | null> {
+  return (await lerRostoProcurado(id)).rosto;
+}
+
+/** Avatar 3D (.zip do LAM / OpenAvatarChat) do personagem `id`. */
+export const salvarAvatar3d = (id: string, zip: Blob) => salvarFoto(chave3d(id), zip);
+export const lerAvatar3d = (id: string) => lerFoto(chave3d(id));
+export const excluirAvatar3d = (id: string) => excluirFoto(chave3d(id));
+
+/** Apaga tudo do personagem: foto, rosto e avatar 3D. */
+export async function excluirTudo(id: string): Promise<void> {
+  await Promise.all([excluirFoto(id), excluirFoto(chaveRosto(id)), excluirFoto(chave3d(id))]);
 }

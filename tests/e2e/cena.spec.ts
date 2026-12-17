@@ -74,8 +74,8 @@ test("9b. personagem com foto: a foto fica de fundo e a ligação funciona igual
   // é a foto guardada no aparelho (blob:), não o fundo de reserva nem o desenho do Papai Noel
   await expect(page.locator(".pn-photo img")).toHaveAttribute("src", /^blob:/);
   await expect(page.locator(".pn-photo img")).toHaveJSProperty("naturalWidth", 800);
-  const s = await esperarEstado(page, (x) => falasDe(x, "assistant").length > 0 && x.mode === "falando", 5_000);
-  expect(falasDe(s, "assistant")[0]).toContain("Lucas");
+  // a saudação chega aos pedaços (com a foto viva procurando o rosto ao mesmo tempo): espera ela ter o nome
+  await esperarEstado(page, (x) => x.mode === "falando" && (falasDe(x, "assistant")[0] ?? "").includes("Lucas"), 8_000);
   await expect.poll(() => boca(page), { timeout: 4_000, intervals: [16] }).toBeGreaterThan(0.2);
 
   await page.getByTestId("desligar").click();

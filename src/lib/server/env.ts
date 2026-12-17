@@ -73,4 +73,8 @@ export function transcribeModel(): string | null {
 /** Modelo de texto do resumo para os pais. */
 export const summaryModel = () => env("OPENAI_SUMMARY_MODEL") || RESUMO_PADRAO;
 
+/** Modelo de imagem do retrato realista. */
+export const IMAGEM_PADRAO = "gpt-image-2";
+export const imageModel = () => env("OPENAI_IMAGE_MODEL") || IMAGEM_PADRAO;
+
 export const baseUrl = () => (env("OPENAI_BASE_URL") || "https://api.openai.com/v1").replace(/\/$/, "");

@@ -1,0 +1,34 @@
+// Capturas da foto viva: node tests/harness/vivo/capturar.cjs (com o vite do harness rodando na 5176).
+const { chromium } = require("playwright");
+const path = require("node:path");
+const saida = process.argv[2] || path.join(__dirname, "capturas");
+(async () => {
+  const b = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  const erros = [];
+  p.on("console", (m) => (m.type() === "error" || m.type() === "warning") && erros.push(m.type() + ": " + m.text().slice(0, 200)));
+  p.on("pageerror", (e) => erros.push(String(e)));
+  await p.goto("http://localhost:5176/");
+  await p.waitForFunction(() => window.__vivo && window.__vivo.viva(), null, { timeout: 90000 });
+  await p.waitForTimeout(800);
+  const shot = (n) => p.screenshot({ path: path.join(saida, n + ".png") });
+  await shot("1-repouso");
+  await p.evaluate(() => window.__vivo.nivel(0.06));
+  await p.waitForTimeout(400);
+  await shot("2-boca-meia");
+  await p.evaluate(() => window.__vivo.nivel(0.2));
+  await p.waitForTimeout(400);
+  await shot("3-boca-aberta");
+  await p.evaluate(() => { window.__vivo.nivel(0); window.__vivo.cena.setMode("pensando"); });
+  await p.waitForTimeout(1500);
+  await shot("4-pensando");
+  await p.evaluate(() => { window.__vivo.cena.setMode("ouvindo"); window.__vivo.cena.wave(3000); });
+  await p.waitForTimeout(900);
+  await shot("5-aceno");
+  const raf = await p.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { n++; performance.now() - t < 2000 ? requestAnimationFrame(f) : r(n / 2); }; requestAnimationFrame(f); }));
+  console.log("rAF/s", raf);
+  const fps = await p.evaluate(() => window.__vivo.cena.measureFps(1500));
+  console.log("fps (software)", JSON.stringify(fps));
+  console.log("console:", erros.length ? erros : "sem erros");
+  await b.close();
+})();

@@ -12,3 +12,4 @@ npm-debug.log*
 test-results/
 playwright-report/
 tests/harness/*/capturas/
+public/mediapipe/

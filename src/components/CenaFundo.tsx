@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import type { Scene } from "@/lib/scene/api";
 import { fakeAtivo } from "./dev/fakes";
 import { FakeSceneView } from "./dev/FakeSceneView";
-import { SceneView } from "./scene/SceneView";
+import { SceneView, type Personagem } from "./scene/SceneView";
 
 export type CenaProps = {
-  personagem: "papai-noel" | { fotoUrl: string };
+  personagem: Personagem;
   active: boolean;
   onScene: (s: Scene | null) => void;
 };
