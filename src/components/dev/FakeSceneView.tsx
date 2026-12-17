@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { Personagem } from "../scene/SceneView";
 import { createFakeScene } from "./fakes";
 
 type Props = {
-  personagem: "papai-noel" | { fotoUrl: string };
+  personagem: Personagem;
   active: boolean;
   onScene?: (s: ReturnType<typeof createFakeScene> | null) => void;
 };
@@ -21,7 +22,7 @@ export function FakeSceneView({ personagem, active, onScene }: Props) {
     return () => onScene?.(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const foto = personagem !== "papai-noel" ? personagem.fotoUrl : null;
+  const foto = personagem !== "papai-noel" ? (personagem.fotoUrl ?? null) : null;
   return (
     <div
       aria-hidden="true"

@@ -15,6 +15,7 @@ export const MSG = {
   sessaoLimite: "Muitas ligações nesta hora. Tente mais tarde.",
   vozLimite: "Muitos testes de voz nesta hora. Tente mais tarde.",
   resumoLimite: "Muitos resumos nesta hora. Tente mais tarde.",
+  retratoLimite: "Muitos retratos nesta hora. Tente mais tarde.",
   credencial: "A ligação não foi reconhecida. Comece uma nova ligação.",
   expirada: "A ligação expirou. Comece uma nova ligação.",
   tempo: "A ligação chegou ao tempo máximo.",

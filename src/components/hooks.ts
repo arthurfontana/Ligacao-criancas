@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import type { CallController, CallState } from "@/lib/call/api";
-import { lerFoto } from "@/lib/fotos";
+import { lerAvatar3d, lerFoto, lerRosto } from "@/lib/fotos";
+import type { Rosto } from "@/lib/rosto/tipos";
 
 /** Estado do controlador da ligação como estado do React (null enquanto não há ligação). */
 export function useCallState(call: CallController | null): CallState | null {
@@ -45,5 +46,47 @@ export function useFotoUrl(id: string | null, versao = 0): string | null {
       if (atual) URL.revokeObjectURL(atual);
     };
   }, [id, versao]);
+  return url;
+}
+
+/**
+ * Rosto detectado na foto do personagem `id` (null = sem rosto ou ainda não detectado).
+ * `lido` só vira true depois que a leitura terminou: até lá a cena usa a foto parada.
+ */
+export function useRosto(id: string | null, versao = 0): { rosto: Rosto | null; lido: boolean } {
+  const [estado, setEstado] = useState<{ chave: string; rosto: Rosto | null } | null>(null);
+  const chave = id ? `${id}#${versao}` : "";
+  useEffect(() => {
+    let vivo = true;
+    if (!id) return;
+    lerRosto(id).then(
+      (rosto) => vivo && setEstado({ chave, rosto }),
+      () => vivo && setEstado({ chave, rosto: null }),
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [id, chave]);
+  return estado && estado.chave === chave ? { rosto: estado.rosto, lido: true } : { rosto: null, lido: false };
+}
+
+/** URL (blob:) do .zip do avatar 3D guardado para `id` (só lê quando `ativo`). null se não houver. */
+export function useAvatar3dUrl(id: string | null, ativo: boolean, versao = 0): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    let atual: string | null = null;
+    setUrl(null);
+    if (!id || !ativo) return;
+    lerAvatar3d(id).then((blob) => {
+      if (!vivo || !blob) return;
+      atual = URL.createObjectURL(blob);
+      setUrl(atual);
+    });
+    return () => {
+      vivo = false;
+      if (atual) URL.revokeObjectURL(atual);
+    };
+  }, [id, ativo, versao]);
   return url;
 }

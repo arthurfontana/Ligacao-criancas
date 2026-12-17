@@ -3,8 +3,13 @@ import {
   CFG_KEY,
   CODIGO_KEY,
   SANTA_ID,
+  SANTA_REAL_ID,
   SETTINGS_PADRAO,
   comVozEmUso,
+  ehSantaRealista,
+  localDe,
+  nomeDoPersonagem,
+  personagemSelecionado,
   lerCodigo,
   lerSettings,
   paraCallOptions,
@@ -22,7 +27,7 @@ const memoria = () => {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m };
 };
 
-const foto = { id: "p-1", nome: "Vovó Lúcia", descricao: "A avó do Lucas", jeito: "fala devagar", local: "Casa da vovó", voz: "marin", velocidade: 1 };
+const foto = { id: "p-1", nome: "Vovó Lúcia", descricao: "A avó do Lucas", jeito: "fala devagar", local: "Casa da vovó", voz: "marin", velocidade: 1, animar: true, tem3d: false };
 
 describe("settings: padrões e leitura tolerante", () => {
   it("sem nada guardado, usa os padrões", () => {
@@ -145,5 +150,41 @@ describe("settings: o que vai ao servidor", () => {
     const f = comVozEmUso({ ...base, personagemId: "p-1" }, { voz: "coral" });
     expect(f.personagens[0].voz).toBe("coral");
     expect(f.voz).toBe("cedar");
+  });
+});
+
+describe("settings: Papai Noel realista e foto viva", () => {
+  it("padrões novos", () => {
+    expect(SETTINGS_PADRAO.santaReal3d).toBe(false);
+    expect(SANTA_REAL_ID).toBe("papai-noel-realista");
+  });
+  it("aceita o id do Papai Noel realista como selecionado e como id reservado", () => {
+    const s = parseSettings(JSON.stringify({ personagemId: SANTA_REAL_ID, santaReal3d: true, personagens: [{ ...foto, id: SANTA_REAL_ID }, foto] }));
+    expect(s.personagemId).toBe(SANTA_REAL_ID);
+    expect(s.santaReal3d).toBe(true);
+    expect(s.personagens.map((p) => p.id)).toEqual(["p-1"]);
+    expect(ehSantaRealista(s)).toBe(true);
+    expect(ehSantaRealista(SETTINGS_PADRAO)).toBe(false);
+  });
+  it("santaReal3d de tipo errado vira falso", () => {
+    expect(parseSettings(JSON.stringify({ santaReal3d: "sim" })).santaReal3d).toBe(false);
+  });
+  it("personagens antigos ganham animar ligado e tem3d desligado", () => {
+    const { animar, tem3d, ...antigo } = foto;
+    void animar;
+    void tem3d;
+    const s = parseSettings(JSON.stringify({ personagens: [antigo, { ...foto, id: "p-2", animar: false, tem3d: true }, { ...foto, id: "p-3", animar: "x", tem3d: 1 }] }));
+    expect(s.personagens[0]).toMatchObject({ animar: true, tem3d: false });
+    expect(s.personagens[1]).toMatchObject({ animar: false, tem3d: true });
+    expect(s.personagens[2]).toMatchObject({ animar: true, tem3d: false });
+  });
+  it("o realista tem a mesma persona, voz e local do Papai Noel e não é 'personagem com foto'", () => {
+    const s: Settings = { ...SETTINGS_PADRAO, nome: "Lucas", personagemId: SANTA_REAL_ID, voz: "ash", velocidade: 1.1 };
+    expect(personagemSelecionado(s)).toBeNull();
+    expect(paraConversaCfg(s).personagem).toEqual({ tipo: "papai-noel" });
+    expect(nomeDoPersonagem(s)).toBe("Papai Noel");
+    expect(localDe(s)).toBe("Polo Norte");
+    expect(vozEmUso(s)).toEqual({ voz: "ash", velocidade: 1.1 });
+    expect(comVozEmUso(s, { voz: "coral" }).voz).toBe("coral");
   });
 });

@@ -21,6 +21,8 @@ import {
 export const CFG_KEY = "ligacao:cfg:v1";
 export const CODIGO_KEY = "ligacao:codigo:v1";
 export const SANTA_ID = "papai-noel";
+/** Papai Noel realista (embutido): foto/rosto/3D ficam no IndexedDB sob este id. */
+export const SANTA_REAL_ID = "papai-noel-realista";
 
 /** Limites iguais aos do servidor (Zod): cortamos aqui para a ligação nunca ser recusada por tamanho. */
 export const LIMITES = { nome: 40, idade: 3, familia: 300, detalhes: 1200, missao: 1500, descricao: 1200, jeito: 300, local: 60 } as const;
@@ -34,6 +36,10 @@ export type PersonagemSalvo = {
   local: string;
   voz: string;
   velocidade: number;
+  /** A foto ganha boca, olhos e cabeça (foto viva). Padrão: ligado. */
+  animar: boolean;
+  /** Tem avatar 3D (.zip do LAM) guardado neste aparelho. */
+  tem3d: boolean;
 };
 
 export type Settings = {
@@ -42,13 +48,15 @@ export type Settings = {
   familia: string;
   detalhes: string;
   missao: string;
-  /** "papai-noel" ou o id de um personagem em `personagens`. */
+  /** "papai-noel", "papai-noel-realista" ou o id de um personagem em `personagens`. */
   personagemId: string;
   /** Voz e velocidade do Papai Noel (as de cada personagem com foto ficam nele). */
   voz: string;
   velocidade: number;
   /** Quanto esperar a criança terminar de falar. */
   paciencia: Paciencia;
+  /** O Papai Noel realista tem avatar 3D guardado neste aparelho. */
+  santaReal3d: boolean;
   interromper: boolean;
   legendas: boolean;
   personagens: PersonagemSalvo[];
@@ -64,6 +72,7 @@ export const SETTINGS_PADRAO: Settings = {
   voz: VOZ_PADRAO,
   velocidade: VELOCIDADE_PADRAO,
   paciencia: PACIENCIA_PADRAO,
+  santaReal3d: false,
   interromper: true,
   legendas: false,
   personagens: [],
@@ -85,7 +94,7 @@ function lerPersonagem(raw: unknown): PersonagemSalvo | null {
   const r = raw as Record<string, unknown>;
   const id = typeof r.id === "string" ? r.id.trim().slice(0, 60) : "";
   const nome = str(r.nome, LIMITES.nome).trim();
-  if (!id || id === SANTA_ID || !nome) return null;
+  if (!id || id === SANTA_ID || id === SANTA_REAL_ID || !nome) return null;
   return {
     id,
     nome,
@@ -95,6 +104,8 @@ function lerPersonagem(raw: unknown): PersonagemSalvo | null {
     // vozes antigas (NVIDIA, "PT-BR.Diego") viram a padrão da OpenAI
     voz: vozOu(r.voz, VOZ_PADRAO_FOTO),
     velocidade: num(r.velocidade, VELOCIDADE_PADRAO_FOTO, VELOCIDADE_MIN, VELOCIDADE_MAX),
+    animar: bool(r.animar, true),
+    tem3d: bool(r.tem3d, false),
   };
 }
 
@@ -121,7 +132,7 @@ export function parseSettings(raw: string | null | undefined): Settings {
     }
   }
   const pid = typeof r.personagemId === "string" ? r.personagemId : SANTA_ID;
-  const personagemId = pid === SANTA_ID || vistos.has(pid) ? pid : SANTA_ID;
+  const personagemId = pid === SANTA_ID || pid === SANTA_REAL_ID || vistos.has(pid) ? pid : SANTA_ID;
 
   return {
     nome: str(r.nome, LIMITES.nome),
@@ -134,6 +145,7 @@ export function parseSettings(raw: string | null | undefined): Settings {
     voz: vozOu(r.voz, SETTINGS_PADRAO.voz),
     velocidade: num(r.velocidade, SETTINGS_PADRAO.velocidade, VELOCIDADE_MIN, VELOCIDADE_MAX),
     paciencia: isPaciencia(r.paciencia) ? r.paciencia : SETTINGS_PADRAO.paciencia,
+    santaReal3d: bool(r.santaReal3d, false),
     interromper: bool(r.interromper, SETTINGS_PADRAO.interromper),
     legendas: bool(r.legendas, SETTINGS_PADRAO.legendas),
     personagens,
@@ -195,6 +207,11 @@ export function novoIdPersonagem(): string {
 /** Personagem de foto selecionado, ou null quando é o Papai Noel. */
 export function personagemSelecionado(s: Settings): PersonagemSalvo | null {
   return s.personagens.find((p) => p.id === s.personagemId) ?? null;
+}
+
+/** O Papai Noel realista está selecionado. */
+export function ehSantaRealista(s: Settings): boolean {
+  return s.personagemId === SANTA_REAL_ID;
 }
 
 /** Voz e velocidade em uso para o personagem selecionado. */

@@ -73,3 +73,16 @@ export const ResumoPedidoSchema = z.object({
   messages: FalasSchema,
   pedidos: z.array(txt(300)).max(30),
 });
+
+const IMAGEM_DATA_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+export const RetratoPedidoSchema = z
+  .object({
+    codigo: z.string().min(1).max(100),
+    modo: z.enum(["papai-noel", "descricao", "foto"]),
+    nome: opt(40),
+    descricao: opt(1200),
+    imagem: z.string().max(3_000_000).regex(IMAGEM_DATA_URL).optional(),
+  })
+  .refine((p) => p.modo !== "foto" || !!p.imagem, { message: "foto exige imagem" })
+  .refine((p) => p.modo !== "descricao" || !!(p.descricao?.trim() || p.nome?.trim()), { message: "descricao exige descricao ou nome" });

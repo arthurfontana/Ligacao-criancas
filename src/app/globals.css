@@ -126,6 +126,15 @@ details.card > .corpo { padding: 0 16px 18px; }
 .pers-edit:active { background: #e9efe9; }
 .foto-prev { width: 100%; height: 230px; border-radius: 14px; overflow: hidden; background: #e9efe9; }
 .foto-prev img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rosto-prev { height: 190px; background: #1d2b24; }
+.rosto-prev img { object-fit: contain; }
+.pers .thumb.santa.real { background: #0d3a2a; }
+.pers { position: relative; }
+.selo-novo { position: absolute; top: 6px; left: 6px; background: var(--red); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; border-radius: 999px; padding: 2px 8px; }
+.btn.sec.remover { color: #b91c1c; border-color: #fca5a5; }
+.btn.off { opacity: .55; pointer-events: none; }
+.card .avancado a, .avancado .hint a { color: var(--red); font-weight: 800; }
+[data-testid="rosto-realista"] .inl .btn { flex: 1 1 auto; }
 .foto-vazia { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--mut); font-weight: 700; font-size: 14px; }
 .so-leitor { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
 .btn:has(.so-leitor:focus-visible) { outline: 3px solid #f2c14e; outline-offset: 1px; }

@@ -11,6 +11,7 @@ export const LIMITES = {
   codigo: 60, // /api/codigo por hora por IP
   voz: 30, // /api/voz-teste por hora por IP (cada teste é uma sessão curtinha paga)
   resumo: 20, // resumos por hora por IP
+  retrato: 10, // retratos por IA por hora por IP (cada um é uma imagem paga)
 } as const;
 export type Limite = keyof typeof LIMITES;
 
