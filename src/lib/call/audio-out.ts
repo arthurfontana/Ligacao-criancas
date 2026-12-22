@@ -15,12 +15,17 @@ export interface AudioOut {
   readonly ctx: AudioContext | null;
   /** Começa a tocar e medir esta faixa (troca a anterior, na reconexão). */
   attach(stream: MediaStream): void;
-  /** Chamar num gesto do usuário (Atender): retoma o AudioContext e o <audio> no iPhone. */
+  /**
+   * Chamar num gesto do usuário (Atender). Abre um AudioContext NOVO: o primeiro nasce antes do microfone e, em
+   * alguns celulares, fica preso à saída antiga (ou suspenso) quando o microfone abre, e a voz não sai.
+   */
   unlock(): void;
   /** O personagem começou/parou de falar (eventos da OpenAI): vigia se o som está mesmo saindo. */
   speaking(on: boolean): void;
   /** Por onde o som está saindo agora. */
   saida(): Saida;
+  /** Troca a saída à mão (botão de som da chamada; chamar num gesto): há aparelhos em que o som "toca" e ninguém ouve. */
+  trocar(): Saida;
   /** Volume RMS (0..1) agora. */
   level(): number;
   close(): void;
@@ -36,6 +41,8 @@ const PASSO_MS = 100;
 /** Criar de forma SÍNCRONA dentro do toque do usuário (senão o celular não libera o áudio). */
 export function createAudioOut(): AudioOut {
   let ctx: AudioContext | null = null;
+  const antigos: AudioContext[] = [];
+  let fechado = false;
   try {
     // iPhone: tocar e gravar ao mesmo tempo (igual à v1, que saía no alto-falante)
     const nav = navigator as AudioSessionNav;
@@ -43,13 +50,22 @@ export function createAudioOut(): AudioOut {
   } catch {
     /* sem audioSession */
   }
-  try {
-    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    ctx = Ctor ? new Ctor() : null;
-    void ctx?.resume().catch(() => {});
-  } catch {
-    ctx = null;
+  const retomar = () => {
+    if (!fechado && ctx && ctx.state !== "running") void ctx.resume().catch(() => {});
+  };
+  function novoContexto(): AudioContext | null {
+    try {
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const c = Ctor ? new Ctor() : null;
+      // o iPhone suspende ("interrupted") quando o microfone abre ou chega uma notificação: retoma sozinho
+      c?.addEventListener?.("statechange", () => c === ctx && retomar());
+      void c?.resume().catch(() => {});
+      return c;
+    } catch {
+      return null;
+    }
   }
+  ctx = novoContexto();
   const el = typeof Audio !== "undefined" ? new Audio() : null;
   if (el) {
     el.autoplay = true;
@@ -60,15 +76,26 @@ export function createAudioOut(): AudioOut {
   let src: MediaStreamAudioSourceNode | null = null;
   let ganho: GainNode | null = null;
   let vigia: ReturnType<typeof setInterval> | null = null;
+  let faixa: MediaStream | null = null;
+  let mudoMs = 0; // silêncio somado entre falas curtas; zera quando o som chega
+  let ouviu = false; // a voz já chegou a este AudioContext: silêncio agora é só pausa da fala
+  let trocouAMao = false;
   const buf = new Float32Array(1024);
 
   const play = () => void el?.play().catch(() => {});
+  /** Qualquer toque na tela é uma chance de liberar o som que o navegador bloqueou. */
+  const aoTocar = () => {
+    retomar();
+    if (el?.srcObject && el.paused) play();
+  };
+  if (typeof document !== "undefined") document.addEventListener("pointerdown", aoTocar, true);
   const aplicarSaida = () => {
     if (el) el.muted = saida === "alto-falante";
   };
 
   function medir(): number {
-    if (!analyser) return 0;
+    // contexto parado: o AnalyserNode repete o último quadro, que não é som de verdade
+    if (!analyser || ctx?.state !== "running") return 0;
     try {
       analyser.getFloatTimeDomainData(buf);
     } catch {
@@ -84,9 +111,43 @@ export function createAudioOut(): AudioOut {
     vigia = null;
   }
 
+  /** Liga a faixa ao AudioContext atual. false = o Web Audio não aceitou. */
+  function ligarFaixa(): boolean {
+    ouviu = false;
+    if (!faixa || !ctx) return true;
+    try {
+      src?.disconnect();
+      ganho?.disconnect();
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      src = ctx.createMediaStreamSource(faixa);
+      src.connect(analyser);
+      ganho = ctx.createGain();
+      src.connect(ganho);
+      if (saida === "alto-falante") ganho.connect(ctx.destination);
+      return true;
+    } catch {
+      analyser = null;
+      return false;
+    }
+  }
+
+  function usarAltoFalante() {
+    if (!ctx || !ganho) return;
+    saida = "alto-falante";
+    mudoMs = 0;
+    retomar();
+    try {
+      ganho.connect(ctx.destination);
+    } catch {
+      /* contexto fechado */
+    }
+    aplicarSaida();
+  }
+
   /** O Web Audio não está recebendo o som: toca pelo <audio> (pode sair mais baixo, mas sai). */
   function usarElemento() {
-    if (saida === "elemento") return;
+    if (saida === "elemento" || !el) return;
     saida = "elemento";
     try {
       ganho?.disconnect();
@@ -94,43 +155,48 @@ export function createAudioOut(): AudioOut {
       /* já desligado */
     }
     aplicarSaida();
-    play();
+    // sem um toque, o navegador pode recusar o <audio> com som: volta ao Web Audio em vez de ficar mudo nos dois
+    el.play().catch((e: unknown) => {
+      if (!fechado && saida === "elemento" && (e as { name?: string } | null)?.name === "NotAllowedError") usarAltoFalante();
+    });
   }
 
   return {
-    ctx,
+    get ctx() {
+      return ctx;
+    },
     attach(stream) {
+      faixa = stream;
+      mudoMs = 0;
       aplicarSaida();
       if (el) {
         el.srcObject = stream;
         play();
       }
-      try {
-        src?.disconnect();
-        ganho?.disconnect();
-        if (!ctx) return;
-        analyser = ctx.createAnalyser();
-        analyser.fftSize = 1024;
-        src = ctx.createMediaStreamSource(stream);
-        src.connect(analyser);
-        ganho = ctx.createGain();
-        src.connect(ganho);
-        if (saida === "alto-falante") ganho.connect(ctx.destination);
-      } catch {
-        analyser = null;
-        usarElemento();
-      }
+      if (!ligarFaixa()) usarElemento();
     },
     unlock() {
-      void ctx?.resume().catch(() => {});
+      const novo = novoContexto();
+      if (novo) {
+        // o antigo só fecha no fim: o toque do telefone (e o simulador) ainda podem estar nele
+        if (ctx) antigos.push(ctx);
+        ctx = novo;
+        if (!ligarFaixa()) usarElemento();
+      } else retomar();
       play();
     },
     speaking(on) {
       pararVigia();
-      if (!on || saida !== "alto-falante") return;
-      let mudoMs = 0;
+      if (!on || saida !== "alto-falante" || trocouAMao) return;
+      retomar();
       vigia = setInterval(() => {
-        if (medir() > NIVEL_SILENCIO) return pararVigia(); // o som chegou: o Web Audio funciona neste aparelho
+        // vigia a fala inteira: o contexto pode ser suspenso no meio dela
+        if (medir() > NIVEL_SILENCIO) ouviu = true;
+        if (ouviu && ctx?.state === "running") {
+          mudoMs = 0;
+          return;
+        }
+        retomar();
         mudoMs += PASSO_MS;
         if (mudoMs >= SILENCIO_SUSPEITO_MS) {
           pararVigia();
@@ -139,9 +205,18 @@ export function createAudioOut(): AudioOut {
       }, PASSO_MS);
     },
     saida: () => saida,
+    trocar() {
+      trocouAMao = true;
+      pararVigia();
+      if (saida === "alto-falante") usarElemento();
+      else usarAltoFalante();
+      return saida;
+    },
     level: medir,
     close() {
+      fechado = true;
       pararVigia();
+      if (typeof document !== "undefined") document.removeEventListener("pointerdown", aoTocar, true);
       try {
         src?.disconnect();
         ganho?.disconnect();
@@ -153,7 +228,7 @@ export function createAudioOut(): AudioOut {
         el.srcObject = null;
       }
       analyser = null;
-      void ctx?.close().catch(() => {});
+      for (const c of [...antigos, ctx]) void c?.close().catch(() => {});
     },
   };
 }

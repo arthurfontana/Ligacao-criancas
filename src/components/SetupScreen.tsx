@@ -232,6 +232,9 @@ export function SetupScreen(p: SetupProps) {
             onChange={(e) => update({ missao: e.target.value })}
           />
           <p className="dica">A criança nunca fica sabendo que vocês pediram.</p>
+          <p className="dica" data-testid="quem-fala">
+            Quem vai falar: <b>{nomeP}</b>.{!sel && " Para ser outro personagem, com o nome e o jeito dele, crie em “Outro (com foto)”, lá em cima."}
+          </p>
         </div>
 
         <details className="card" data-testid="mais-detalhes">
@@ -314,6 +317,7 @@ export function SetupScreen(p: SetupProps) {
           <li>Ao tocar em Ligar agora, aceite o pedido do microfone. Quando o celular tocar, entregue para a criança atender.</li>
           <li>Na chamada, segure por 1,5 segundo os três pontinhos (canto de cima) para mandar instruções secretas.</li>
           <li>No iPhone, tire o aparelho do modo silencioso antes de ligar.</li>
+          <li>Não ouviu a voz? Na chamada, toque no botão do alto-falante, à direita do vermelho, e aumente o volume.</li>
         </ul>
         <div className="codigo-salvo">
           {!pedirCodigo && (

@@ -151,6 +151,9 @@ export function createFakeCall(opts: CallOptions): FakeCall {
     setMuted(muted) {
       set({ muted });
     },
+    switchOutput() {
+      anota("trocou a saída de som");
+    },
     sayNow(instrucao) {
       set({ transcript: [...state.transcript, item("pais", instrucao)], mode: "pensando" });
       depois(900, () => personagemFala(`Ho, ho, ho! Os duendes me contaram uma coisa: ${instrucao}.`));

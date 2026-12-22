@@ -6,9 +6,8 @@ import type { CallController, CallError, CallErrorKind, CallOptions, CallState, 
 import type { AudioOut } from "./audio-out";
 import { ApiError, MSG_REDE, type RealtimeLink, type ServerEvent } from "./link";
 import {
-  ATENDEU,
-  GOODBYE_INSTR,
   VOLTOU,
+  atendeu,
   cancelar,
   instrucaoAgora,
   instrucaoDepois,
@@ -17,6 +16,7 @@ import {
   legendaDe,
   lerDesfecho,
   limparSaida,
+  pedidoDespedida,
   responder,
   resultadoFerramenta,
 } from "./protocol";
@@ -82,6 +82,7 @@ const DESPEDIDAS_MAX = 3;
 
 export function createCallController(opts: CallOptions, deps: CallDeps): CallController {
   const { clock, env } = deps;
+  const personagem = opts.cfg.personagem.tipo === "foto" ? opts.cfg.personagem.nome : null;
   const listeners = new Set<(s: CallState) => void>();
   const lines: string[] = [];
   let st: CallState = initialState();
@@ -287,7 +288,7 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
     if (closed || !link) return;
     wantAnswer = false;
     setMicEnabled(micAberto());
-    send(itemSistema(ATENDEU));
+    send(itemSistema(atendeu(personagem)));
     send(responder());
     esperar();
     log("saudação pedida");
@@ -519,7 +520,7 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
   }
   function pedirDespedida() {
     despedidas++;
-    pedirAgora(GOODBYE_INSTR);
+    pedirAgora(pedidoDespedida(personagem));
     despedidaPedida = true;
   }
 
@@ -650,6 +651,12 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
     setMuted(muted) {
       update({ muted });
       setMicEnabled(micAberto());
+    },
+    switchOutput() {
+      if (closed || !audio) return;
+      audio.trocar();
+      log("saída de som trocada à mão");
+      anotarSaida();
     },
     sayNow(instrucao) {
       const t = limpar(instrucao);

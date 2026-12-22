@@ -6,7 +6,7 @@
  * seguida de 6 s de silêncio; o simulador transforma a 1ª fala em "Oi Papai Noel!", a 2ª em
  * "Eu quero um dinossauro verde que ruge." e a 4ª em "Tchau Papai Noel!".
  */
-import { abrirAjustes, esperarEstado, estado, expect, falasDe, iniciarEAtender, prepararAreaDosPais, tela, test } from "./helpers";
+import { abrirAjustes, esperarEstado, estado, expect, falasDe, iniciar, iniciarEAtender, prepararAreaDosPais, tela, test } from "./helpers";
 
 test.describe("conversa por voz", () => {
   test("1. configurar, iniciar, tocar, atender e ouvir a saudação com o nome", async ({ page }) => {
@@ -37,6 +37,37 @@ test.describe("conversa por voz", () => {
 
     await page.getByTestId("desligar").click();
     await expect(tela(page)).toHaveAttribute("data-tela", "fim");
+  });
+
+  test("1c. atender abre um AudioContext novo, já com o microfone aberto, e a voz é medida nele", async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __ctxs: AudioContext[] };
+      w.__ctxs = [];
+      const Orig = window.AudioContext;
+      window.AudioContext = class extends Orig {
+        constructor(o?: AudioContextOptions) {
+          super(o);
+          w.__ctxs.push(this);
+        }
+      };
+    });
+    await prepararAreaDosPais(page);
+    await iniciar(page);
+    const contextos = () => page.evaluate(() => (window as unknown as { __ctxs: AudioContext[] }).__ctxs.length);
+    const antes = await contextos();
+    await page.getByTestId("atender").click();
+    await expect.poll(contextos).toBe(antes + 1);
+    await expect.poll(() => page.evaluate(() => window.__ligacao?.call?.outputLevel() ?? 0), { timeout: 10_000, intervals: [50] }).toBeGreaterThan(0.01);
+  });
+
+  test("1d. botão do alto-falante troca a saída do som e volta", async ({ page }) => {
+    await prepararAreaDosPais(page);
+    await iniciarEAtender(page, { mudo: true });
+    const registro = () => page.evaluate(() => (window.__ligacao?.call?.log() ?? []).join("\n"));
+    await page.getByTestId("trocar-som").click();
+    await expect.poll(registro).toMatch(/som pelo elemento de áudio/);
+    await page.getByTestId("trocar-som").click();
+    await expect.poll(registro).toMatch(/som pelo elemento de áudio[\s\S]*som pelo alto-falante/);
   });
 
   test("1b. aparelho em que o Web Audio não recebe a voz: o som troca sozinho para o elemento de áudio", async ({ page }) => {

@@ -3,8 +3,11 @@ import type { CallOptions } from "@/lib/call/api";
 import type { AudioOut } from "@/lib/call/audio-out";
 import { AGUARDO_MAX_MS, CLOSE_DELAY_MS, createCallController, type CallDeps } from "@/lib/call/controller";
 import { ApiError, type ClientEvent, type RealtimeLink, type ServerEvent } from "@/lib/call/link";
-import { ATENDEU, GOODBYE_INSTR, VOLTOU, legendaDe, lerDesfecho } from "@/lib/call/protocol";
+import { VOLTOU, atendeu, legendaDe, lerDesfecho, pedidoDespedida } from "@/lib/call/protocol";
 import type { SessaoPedido, SessaoResposta } from "@/lib/types";
+
+const ATENDEU = atendeu(null);
+const GOODBYE_INSTR = pedidoDespedida(null);
 
 // O controlador com uma conexão FALSA: os eventos da OpenAI são injetados à mão. Nada sai da máquina.
 
@@ -49,6 +52,7 @@ function fakeDeps(over: { mic?: () => Promise<MediaStream>; connect?: CallDeps["
       unlock: () => void audio.unlocks++,
       speaking: (on) => void audio.falando.push(on),
       saida: () => "alto-falante",
+      trocar: () => "elemento",
       level: () => audio.nivel,
       close: () => void (audio.closed = true),
     }),
@@ -310,5 +314,14 @@ describe("protocolo", () => {
     const longa = `${"Primeira frase bem comprida que vai sumir da legenda. ".repeat(3)}Fim da fala aqui, Leo!`;
     expect(legendaDe(longa).length).toBeLessThanOrEqual(140);
     expect(legendaDe(longa).endsWith("Fim da fala aqui, Leo!")).toBe(true);
+  });
+});
+
+describe("personagem com foto", () => {
+  it("a saudação e a despedida dizem quem ele é e não citam o Papai Noel nem o Natal", () => {
+    for (const t of [atendeu("Capitão Trovão"), pedidoDespedida("Capitão Trovão")]) {
+      expect(t).toContain("Capitão Trovão");
+      expect(t).not.toMatch(/Papai Noel|Natal/);
+    }
   });
 });
