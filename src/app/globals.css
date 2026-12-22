@@ -210,7 +210,6 @@ details.card > .corpo { padding: 0 16px 18px; }
 .desligar { width: 68px; height: 68px; border-radius: 50%; background: var(--bad); display: grid; place-items: center; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }
 .mudo { width: 48px; height: 48px; border-radius: 50%; background: rgba(255, 255, 255, 0.16); display: grid; place-items: center; opacity: 0.7; }
 .mudo.on { opacity: 1; background: rgba(239, 68, 68, 0.35); }
-.mudo-espaco { width: 48px; height: 48px; }
 
 /* ---------- painel secreto ---------- */
 #secret { z-index: 30; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, 0.5); }

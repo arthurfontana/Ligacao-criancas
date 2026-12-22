@@ -93,6 +93,8 @@ export interface CallController {
   /** Desligar a qualquer momento: nada mais fala; microfone, conexão e AudioContext fechados. */
   hangup(reason?: EndReason): void;
   setMuted(muted: boolean): void;
+  /** "Não ouço nada": troca por onde a voz sai (Web Audio ↔ elemento de áudio). Chamar dentro de um toque. */
+  switchOutput(): void;
 
   // ----- Painel secreto dos pais -----
   /** "Fala disso agora": interrompe o que estiver falando e pede uma resposta imediata com a instrução. */

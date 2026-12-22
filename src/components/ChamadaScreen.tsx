@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CallController, CallState } from "@/lib/call/api";
 import { fmt } from "@/lib/format";
-import { IconDesligar, IconMic, IconPontinhos } from "./icons";
+import { IconDesligar, IconMic, IconPontinhos, IconSom } from "./icons";
 import { useTick } from "./hooks";
 
 /** Quanto tempo segurar os três pontinhos para abrir o painel dos pais. */
@@ -149,7 +149,9 @@ export function ChamadaScreen({ call, state, nome, local, foto, legendas, onAbri
           <button type="button" className="desligar" data-testid="desligar" aria-label="Desligar" onClick={() => call.hangup("crianca")}>
             <IconDesligar />
           </button>
-          <span className="mudo-espaco" aria-hidden="true" />
+          <button type="button" className="mudo" data-testid="trocar-som" aria-label="Não ouve a voz? Trocar a saída de som" onClick={() => call.switchOutput()}>
+            <IconSom />
+          </button>
         </div>
       </div>
     </section>

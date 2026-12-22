@@ -83,7 +83,7 @@ O microfone só funciona em `localhost` ou em `https`. Para testar no celular pe
 2. Área dos pais (uma tela só): **código de acesso** (só na primeira vez) → **Quem vai ligar** → nome e idade → **missão secreta** (os atalhos ajudam) → **Ligar agora**.
 3. Aceite o pedido do microfone (é você quem vê, não a criança). O celular toca: entregue para a criança atender.
 4. Durante a ligação, **segure 1,5 s os três pontinhos** do canto para abrir o painel secreto: transcrição ao vivo, **Papai Noel fala disso agora**, **Usar na próxima resposta**, **Pedir para se despedir**, **Digitar pela criança** e **Encerrar agora**.
-5. No iPhone, tire o aparelho do modo silencioso.
+5. No iPhone, tire o aparelho do modo silencioso. **Não ouviu a voz?** Toque no botão do alto-falante (à direita do vermelho) para trocar a saída do som, e aumente o volume.
 
 Opcionais, recolhidos: **Mais detalhes sobre a criança** (família, coisas que o Papai Noel "sabe") e **Voz e ajustes** (voz, velocidade, **Testar voz**, paciência para esperar a criança terminar, interrupção, legendas).
 
@@ -105,6 +105,8 @@ O app procura o rosto **no próprio aparelho** (MediaPipe Face Landmarker; na pr
 **Avançado: avatar 3D**. Para uma cabeça 3D de verdade, crie o avatar a partir da foto no [LAM](https://www.modelscope.cn/studios/Damo_XR_Lab/LAM_Large_Avatar_Model) (Alibaba, licença Apache-2.0), baixe o `.zip` e importe aqui. Ele fica guardado neste aparelho e é desenhado no navegador (*Gaussian splats*, `@myned-ai/gsplat-flame-avatar-renderer`), com a boca e os olhos seguindo a voz. Se o aparelho não der conta, a ligação volta sozinha para a foto viva.
 
 ### Personagens com foto
+
+No **Papai Noel realista** a foto muda só o rosto: para outro personagem (nome, jeito e história dele), use este bloco.
 
 **Outro (com foto)**: escolha uma foto (ela é reduzida e fica **só neste aparelho**), dê um nome, escreva quem é ("a vovó Lúcia, que mora em Curitiba e faz bolo de fubá"), o jeito de falar e de onde fala, e escolha a voz (`marin` e `coral` são boas para vovós e fadas). Com **Animar a foto (boca, olhos e cabeça)** ligado (o padrão), a foto vira uma foto viva; desligado, fica parada ao fundo e brilha de leve quando o personagem fala. **Deixar realista com IA** transforma a foto (um desenho, um boneco) num retrato fotográfico; **Criar retrato com IA pela descrição** faz um retrato do zero a partir do nome e de "quem é". Ao servidor vão só o nome e os textos; a foto só sai do aparelho se você pedir a versão realista com IA (vai para a OpenAI e não fica guardada).
 

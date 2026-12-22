@@ -24,13 +24,16 @@ export const cancelar = (): ClientEvent => ({ type: "response.cancel" });
 /** WebRTC: corta o áudio que já estava saindo (o servidor também trunca o que a criança não ouviu). */
 export const limparSaida = (): ClientEvent => ({ type: "output_audio_buffer.clear" });
 
-export const ATENDEU = "[A criança atendeu a chamada agora. Cumprimente numa frase curta, faça uma pergunta simples e espere ela responder.]";
+/** `nome`: o personagem com foto (null = Papai Noel). Lembrar quem ele é na 1ª fala evita que caia no Papai Noel. */
+export const atendeu = (nome: string | null) =>
+  `[A criança atendeu a chamada agora. ${nome ? `Você é ${nome}: cumprimente como ${nome}` : "Cumprimente"} numa frase curta, faça uma pergunta simples e espere ela responder.]`;
 export const VOLTOU = "[A ligação caiu e voltou agora. Diga numa frase curta que o sinal falhou e continue de onde parou, com uma pergunta só.]";
 
 export const instrucaoAgora = (t: string) => `${MARCA_PAIS} ${t}`;
 export const instrucaoDepois = (t: string) => `${MARCA_PAIS} Nas próximas respostas, siga com discrição: ${t}`;
 
-export const GOODBYE_INSTR = "Despeça-se agora com muito carinho, numa ou duas frases, deseje feliz Natal (ou boa noite, se não for o Papai Noel) e então chame encerrar_ligacao.";
+export const pedidoDespedida = (nome: string | null) =>
+  `Despeça-se agora com muito carinho, numa ou duas frases, ${nome ? `do jeito de ${nome}` : "deseje feliz Natal"} e então chame encerrar_ligacao.`;
 
 export type Ferramenta = { name: typeof FERRAMENTA_ENCERRAR } | { name: typeof FERRAMENTA_PEDIDO; descricao: string; callId: string };
 

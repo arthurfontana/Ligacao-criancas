@@ -210,6 +210,7 @@ export function RostoRealista({ id, codigo, versao, onMudou, onFaltaCodigo, tem3
     <>
       <div className="card" data-testid="rosto-realista">
         <h2>Rosto do Papai Noel realista</h2>
+        <p className="hint">Aqui a foto muda só o rosto: quem fala é sempre o Papai Noel. Para outro personagem, use “Outro (com foto)”.</p>
         <div className="foto-prev rosto-prev" aria-live="polite">
           {fotoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element

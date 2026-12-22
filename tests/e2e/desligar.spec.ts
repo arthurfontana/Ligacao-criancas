@@ -120,6 +120,7 @@ test.describe("8. desligar a qualquer momento", () => {
     await conferirTudoFechado(page, sessoes2.total, "pais");
     await expect(tela(page)).toHaveAttribute("data-tela", "fim");
     r = await recursos(page);
-    expect(r.contextos.length).toBe(2);
+    // 1 da ligação recusada + 2 da atendida (atender abre um AudioContext novo); todos fechados
+    expect(r.contextos.length).toBe(3);
   });
 });

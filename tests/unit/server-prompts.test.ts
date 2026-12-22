@@ -94,6 +94,13 @@ describe("buildInstructions: personagem com foto", () => {
     expect(b).not.toContain("Polo Norte");
     expect(b).not.toContain("Papai Noel");
   });
+
+  it("missão herdada do Papai Noel passa a chamar o personagem; citar o Papai Noel no meio continua valendo", () => {
+    const b = buildInstructions({ ...foto, missao: "Papai Noel, conversa com Lucas.\nPergunte o que ele pediu ao Papai Noel." }, { historico: [{ role: "user", content: "oi" }] });
+    expect(b).toContain("<<<Vovó Lúcia, conversa com Lucas.\nPergunte o que ele pediu ao Papai Noel.>>>");
+    expect(b).toContain("Você é Vovó Lúcia do começo ao fim");
+    expect(b).not.toContain("Polo Norte");
+  });
 });
 
 describe("sessão da OpenAI", () => {
