@@ -51,6 +51,8 @@ export const RECONNECT_DELAY_MS = 1500;
 export const AGUARDO_MAX_MS = 9000;
 const LOG_MAX = 400;
 const NIVEL_MIN = 0.004;
+/** Viva-voz: o microfone reabre um instante depois da fala, para não ouvir o fim do próprio som. */
+export const ECO_MS = 400;
 
 const nomeDe = (o: CallOptions) => (o.cfg.personagem.tipo === "foto" ? o.cfg.personagem.nome : "O Papai Noel");
 const hora = (ms: number) => new Date(ms).toISOString().slice(11, 23);
@@ -106,6 +108,8 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
   let resp: Resp | null = null; // resposta atual (ou a última, para marcar a parte não ouvida)
   let responding = false; // entre response.created e response.done
   let audible = false; // o áudio do personagem está saindo (output_audio_buffer.started → stopped)
+  let ecoT: unknown = null; // viva-voz: rabicho do som depois da fala
+  let saudando = false; // viva-voz: o microfone só abre depois da saudação (senão a fala sai cortada ao meio)
   let crianca = false; // a criança está falando (VAD da OpenAI)
   let aguardando = false; // pedimos (ou a criança terminou) e a resposta ainda não começou
   let pendingEnd = false; // encerrar_ligacao: fecha quando a fala terminar
@@ -187,7 +191,24 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
   function setMicEnabled(on: boolean) {
     for (const t of mic?.getAudioTracks() ?? []) t.enabled = on;
   }
-  const micAberto = () => answered && !st.muted && st.phase === "conectado" && !!link;
+  const micAberto = () => answered && !st.muted && st.phase === "conectado" && !!link && !(opts.vivaVoz && (saudando || audible || ecoT != null));
+
+  /** Viva-voz: sem cancelamento de eco, o microfone só abre quando o personagem está calado. */
+  function fecharEco() {
+    cancelTimer(ecoT);
+    ecoT = null;
+    if (opts.vivaVoz) setMicEnabled(micAberto());
+  }
+  function abrirDepoisDoEco() {
+    if (!opts.vivaVoz) return;
+    cancelTimer(ecoT);
+    ecoT = later(ECO_MS, () => {
+      ecoT = null;
+      saudando = false;
+      setMicEnabled(micAberto());
+    });
+    setMicEnabled(false);
+  }
 
   function esperar() {
     aguardando = true;
@@ -287,6 +308,13 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
   function cumprimentar() {
     if (closed || !link) return;
     wantAnswer = false;
+    saudando = true;
+    // se a saudação não tocar, o microfone abre assim mesmo
+    later(AGUARDO_MAX_MS, () => {
+      if (!saudando) return;
+      saudando = false;
+      setMicEnabled(micAberto());
+    });
     setMicEnabled(micAberto());
     send(itemSistema(atendeu(personagem)));
     send(responder());
@@ -312,6 +340,8 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
     }
     link = null;
     audible = false;
+    cancelTimer(ecoT);
+    ecoT = null;
     responding = false;
     aguardando = false;
     update({ reconnecting: true, caption: "", error: null });
@@ -416,6 +446,7 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
         break;
       case "output_audio_buffer.started":
         audible = true;
+        fecharEco();
         audio?.speaking(true);
         falandoDesde = clock.now();
         update({ caption: legendaDe(resp?.texto ?? "") });
@@ -423,6 +454,7 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
       case "output_audio_buffer.stopped":
         audible = false;
         audio?.speaking(false);
+        abrirDepoisDoEco();
         anotarSaida();
         update({ caption: "" });
         depoisDeFalar(true);
@@ -430,6 +462,7 @@ export function createCallController(opts: CallOptions, deps: CallDeps): CallCon
       case "output_audio_buffer.cleared":
         audible = false;
         audio?.speaking(false);
+        abrirDepoisDoEco();
         marcarNaoOuvida();
         update({ caption: "" });
         depoisDeFalar(false);

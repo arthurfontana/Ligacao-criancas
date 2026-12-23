@@ -83,7 +83,7 @@ O microfone só funciona em `localhost` ou em `https`. Para testar no celular pe
 2. Área dos pais (uma tela só): **código de acesso** (só na primeira vez) → **Quem vai ligar** → nome e idade → **missão secreta** (os atalhos ajudam) → **Ligar agora**.
 3. Aceite o pedido do microfone (é você quem vê, não a criança). O celular toca: entregue para a criança atender.
 4. Durante a ligação, **segure 1,5 s os três pontinhos** do canto para abrir o painel secreto: transcrição ao vivo, **Papai Noel fala disso agora**, **Usar na próxima resposta**, **Pedir para se despedir**, **Digitar pela criança** e **Encerrar agora**.
-5. No iPhone, tire o aparelho do modo silencioso. **Não ouviu a voz?** Toque no botão do alto-falante (à direita do vermelho) para trocar a saída do som, e aumente o volume.
+5. No iPhone, tire o aparelho do modo silencioso. O **Viva-voz** (em "Voz e ajustes", ligado por padrão) deixa o som alto; enquanto o personagem fala, o microfone fica fechado. **Não ouviu a voz?** Toque no botão do alto-falante (à direita do vermelho) para trocar a saída do som, e aumente o volume.
 
 Opcionais, recolhidos: **Mais detalhes sobre a criança** (família, coisas que o Papai Noel "sabe") e **Voz e ajustes** (voz, velocidade, **Testar voz**, paciência para esperar a criança terminar, interrupção, legendas).
 

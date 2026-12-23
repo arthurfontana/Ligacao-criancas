@@ -40,6 +40,9 @@ describe("settings: padrões e leitura tolerante", () => {
     expect(SETTINGS_PADRAO.velocidade).toBe(0.95);
     expect(SETTINGS_PADRAO.paciencia).toBe("alta");
     expect(SETTINGS_PADRAO.interromper).toBe(true);
+    expect(SETTINGS_PADRAO.vivaVoz).toBe(true);
+    // no viva-voz a sessão não interrompe o personagem
+    expect(paraCallOptions(SETTINGS_PADRAO, "c")).toMatchObject({ vivaVoz: true, voz: { interromper: false } });
     expect(SETTINGS_PADRAO.legendas).toBe(false);
     expect(SETTINGS_PADRAO.personagemId).toBe(SANTA_ID);
   });

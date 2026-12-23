@@ -116,6 +116,9 @@ test.describe("conversa por voz", () => {
   test("3. a criança interrompe e o Papai Noel para de falar (barge-in)", async ({ page }) => {
     test.setTimeout(120_000);
     await prepararAreaDosPais(page);
+    // interromper só existe com o viva-voz desligado (no viva-voz o microfone espera ele terminar)
+    await abrirAjustes(page);
+    await page.getByTestId("viva-voz").uncheck();
     await iniciarEAtender(page);
 
     // A 1ª fala vira "Oi Papai Noel!" e a resposta é longa (3 frases, ~10 s); a próxima fala do microfone falso

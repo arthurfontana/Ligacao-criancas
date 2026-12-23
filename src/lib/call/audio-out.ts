@@ -38,15 +38,18 @@ export const SILENCIO_SUSPEITO_MS = 1500;
 const NIVEL_SILENCIO = 0.0005;
 const PASSO_MS = 100;
 
+/** Ganho da voz antes do limitador (o compressor segura os picos, para soar alto sem estourar). */
+export const GANHO_VOZ = 3;
+
 /** Criar de forma SÍNCRONA dentro do toque do usuário (senão o celular não libera o áudio). */
-export function createAudioOut(): AudioOut {
+export function createAudioOut({ vivaVoz = true }: { vivaVoz?: boolean } = {}): AudioOut {
   let ctx: AudioContext | null = null;
   const antigos: AudioContext[] = [];
   let fechado = false;
   try {
-    // iPhone: tocar e gravar ao mesmo tempo (igual à v1, que saía no alto-falante)
+    // iPhone: forçar "play-and-record" pode mandar o som para o fone de ouvido; no viva-voz o sistema decide
     const nav = navigator as AudioSessionNav;
-    if (nav.audioSession) nav.audioSession.type = "play-and-record";
+    if (nav.audioSession) nav.audioSession.type = vivaVoz ? "auto" : "play-and-record";
   } catch {
     /* sem audioSession */
   }
@@ -75,6 +78,7 @@ export function createAudioOut(): AudioOut {
   let analyser: AnalyserNode | null = null;
   let src: MediaStreamAudioSourceNode | null = null;
   let ganho: GainNode | null = null;
+  let fim: AudioNode | null = null; // último nó antes do alto-falante
   let vigia: ReturnType<typeof setInterval> | null = null;
   let faixa: MediaStream | null = null;
   let mudoMs = 0; // silêncio somado entre falas curtas; zera quando o som chega
@@ -118,13 +122,27 @@ export function createAudioOut(): AudioOut {
     try {
       src?.disconnect();
       ganho?.disconnect();
+      fim?.disconnect();
       analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
       src = ctx.createMediaStreamSource(faixa);
       src.connect(analyser);
       ganho = ctx.createGain();
       src.connect(ganho);
-      if (saida === "alto-falante") ganho.connect(ctx.destination);
+      fim = ganho;
+      if (vivaVoz) {
+        // a voz da OpenAI chega baixa: amplifica e limita os picos (o medidor da boca continua no som original)
+        ganho.gain.value = GANHO_VOZ;
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -10;
+        comp.knee.value = 6;
+        comp.ratio.value = 20;
+        comp.attack.value = 0.002;
+        comp.release.value = 0.2;
+        ganho.connect(comp);
+        fim = comp;
+      }
+      if (saida === "alto-falante") fim.connect(ctx.destination);
       return true;
     } catch {
       analyser = null;
@@ -133,12 +151,12 @@ export function createAudioOut(): AudioOut {
   }
 
   function usarAltoFalante() {
-    if (!ctx || !ganho) return;
+    if (!ctx || !fim) return;
     saida = "alto-falante";
     mudoMs = 0;
     retomar();
     try {
-      ganho.connect(ctx.destination);
+      fim.connect(ctx.destination);
     } catch {
       /* contexto fechado */
     }
@@ -150,7 +168,7 @@ export function createAudioOut(): AudioOut {
     if (saida === "elemento" || !el) return;
     saida = "elemento";
     try {
-      ganho?.disconnect();
+      fim?.disconnect();
     } catch {
       /* já desligado */
     }
@@ -220,6 +238,7 @@ export function createAudioOut(): AudioOut {
       try {
         src?.disconnect();
         ganho?.disconnect();
+        fim?.disconnect();
       } catch {
         /* já desligado */
       }
@@ -249,3 +268,8 @@ export function liveSupported(): boolean {
 
 /** Microfone com cancelamento de eco (o alto-falante não pode "interromper" o personagem). */
 export const AUDIO_CONSTRAINTS: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+/**
+ * Viva-voz: o processamento de "ligação" faz o celular abaixar o som (ou usar o fone de ouvido). Sem ele o som
+ * sai como mídia; o eco é evitado fechando o microfone enquanto o personagem fala (ver controller.ts).
+ */
+export const AUDIO_VIVA_VOZ: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };

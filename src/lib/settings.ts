@@ -58,6 +58,8 @@ export type Settings = {
   /** O Papai Noel realista tem avatar 3D guardado neste aparelho. */
   santaReal3d: boolean;
   interromper: boolean;
+  /** Som alto pelo alto-falante (a criança não interrompe: o microfone espera o personagem terminar). */
+  vivaVoz: boolean;
   legendas: boolean;
   personagens: PersonagemSalvo[];
 };
@@ -74,6 +76,7 @@ export const SETTINGS_PADRAO: Settings = {
   paciencia: PACIENCIA_PADRAO,
   santaReal3d: false,
   interromper: true,
+  vivaVoz: true,
   legendas: false,
   personagens: [],
 };
@@ -147,6 +150,7 @@ export function parseSettings(raw: string | null | undefined): Settings {
     paciencia: isPaciencia(r.paciencia) ? r.paciencia : SETTINGS_PADRAO.paciencia,
     santaReal3d: bool(r.santaReal3d, false),
     interromper: bool(r.interromper, SETTINGS_PADRAO.interromper),
+    vivaVoz: bool(r.vivaVoz, SETTINGS_PADRAO.vivaVoz),
     legendas: bool(r.legendas, SETTINGS_PADRAO.legendas),
     personagens,
   };
@@ -247,11 +251,11 @@ export function paraConversaCfg(s: Settings): ConversaCfg {
 
 export function paraVozCfg(s: Settings): VozCfg {
   const { voz, velocidade } = vozEmUso(s);
-  return { voz, velocidade, paciencia: s.paciencia, interromper: s.interromper };
+  return { voz, velocidade, paciencia: s.paciencia, interromper: s.interromper && !s.vivaVoz };
 }
 
 export function paraCallOptions(s: Settings, codigo: string): CallOptions {
-  return { codigo, cfg: paraConversaCfg(s), voz: paraVozCfg(s) };
+  return { codigo, cfg: paraConversaCfg(s), voz: paraVozCfg(s), vivaVoz: s.vivaVoz };
 }
 
 /** Texto do local na barra e no toque: "Polo Norte" para o Papai Noel; o local do personagem (ou nada) para foto. */
