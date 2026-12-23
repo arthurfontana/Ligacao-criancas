@@ -291,7 +291,12 @@ export function SetupScreen(p: SetupProps) {
               ))}
             </select>
             <label className="sw">
-              <input type="checkbox" data-testid="interromper" checked={s.interromper} onChange={(e) => update({ interromper: e.target.checked })} />
+              <input type="checkbox" data-testid="viva-voz" checked={s.vivaVoz} onChange={(e) => update({ vivaVoz: e.target.checked })} />
+              Viva-voz (som alto)
+            </label>
+            <p className="dica">Com o viva-voz, o microfone espera o personagem terminar de falar. Desligue para a criança poder interromper (o som fica mais baixo).</p>
+            <label className="sw">
+              <input type="checkbox" data-testid="interromper" checked={s.interromper && !s.vivaVoz} disabled={s.vivaVoz} onChange={(e) => update({ interromper: e.target.checked })} />
               A criança pode interromper falando
             </label>
             <label className="sw">

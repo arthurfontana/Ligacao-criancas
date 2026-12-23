@@ -2,7 +2,7 @@
 // Contrato em ./api.ts. Conexão: WebRTC com a OpenAI via /api/sessao (ou o simulador, se o servidor disser).
 import type { ResumoResposta, SessaoResposta } from "@/lib/types";
 import type { CallController, CallOptions } from "./api";
-import { AUDIO_CONSTRAINTS, createAudioOut, liveSupported, type AudioOut } from "./audio-out";
+import { AUDIO_CONSTRAINTS, AUDIO_VIVA_VOZ, createAudioOut, liveSupported, type AudioOut } from "./audio-out";
 import { createCallController, type CallDeps, type Clock } from "./controller";
 import { ApiError, postJson, type RealtimeLink } from "./link";
 import type { MockOpts } from "./mock-link";
@@ -54,8 +54,8 @@ export async function conectar<R extends { sdp: string; simulado: boolean }>(
 /** Dependências reais (navegador). */
 export function browserDeps(opts: CallOptions, over: Partial<CallDeps> = {}): CallDeps {
   return {
-    createAudio: createAudioOut,
-    getMic: () => navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS }),
+    createAudio: () => createAudioOut({ vivaVoz: opts.vivaVoz }),
+    getMic: () => navigator.mediaDevices.getUserMedia({ audio: opts.vivaVoz ? AUDIO_VIVA_VOZ : AUDIO_CONSTRAINTS }),
     connect: (pedido, mic, audio) =>
       conectar<SessaoResposta>("/api/sessao", pedido, mic, audio, () => ({ cfg: opts.cfg, interromper: opts.voz.interromper })),
     summary: async (p) => (await postJson<ResumoResposta>("/api/resumo", p)).resumo,

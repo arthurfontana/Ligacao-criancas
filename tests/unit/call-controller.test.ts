@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallOptions } from "@/lib/call/api";
 import type { AudioOut } from "@/lib/call/audio-out";
-import { AGUARDO_MAX_MS, CLOSE_DELAY_MS, createCallController, type CallDeps } from "@/lib/call/controller";
+import { AGUARDO_MAX_MS, CLOSE_DELAY_MS, ECO_MS, createCallController, type CallDeps } from "@/lib/call/controller";
 import { ApiError, type ClientEvent, type RealtimeLink, type ServerEvent } from "@/lib/call/link";
 import { VOLTOU, atendeu, legendaDe, lerDesfecho, pedidoDespedida } from "@/lib/call/protocol";
 import type { SessaoPedido, SessaoResposta } from "@/lib/types";
@@ -323,5 +323,26 @@ describe("personagem com foto", () => {
       expect(t).toContain("Capitão Trovão");
       expect(t).not.toMatch(/Papai Noel|Natal/);
     }
+  });
+});
+
+describe("viva-voz", () => {
+  it("o microfone fecha enquanto o personagem fala e reabre logo depois", async () => {
+    const d = fakeDeps();
+    const call = createCallController({ ...OPTS, vivaVoz: true }, d.deps);
+    await call.prepare();
+    call.answer();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(d.track.enabled).toBe(false); // espera a saudação
+    fala(d.links[0], "Oi!");
+    await vi.advanceTimersByTimeAsync(ECO_MS);
+    expect(d.track.enabled).toBe(true);
+    d.links[0].emit({ type: "response.created", response: { id: "r" } }, { type: "output_audio_buffer.started" });
+    expect(d.track.enabled).toBe(false);
+    d.links[0].emit(done(), { type: "output_audio_buffer.stopped" });
+    expect(d.track.enabled).toBe(false);
+    await vi.advanceTimersByTimeAsync(ECO_MS);
+    expect(d.track.enabled).toBe(true);
+    call.hangup();
   });
 });

@@ -70,6 +70,8 @@ export type CallOptions = {
   codigo: string;
   cfg: ConversaCfg;
   voz: VozCfg;
+  /** Som alto: microfone sem processamento de ligação e fechado enquanto o personagem fala. */
+  vivaVoz?: boolean;
 };
 
 export interface CallController {
